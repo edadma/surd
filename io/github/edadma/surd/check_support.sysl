@@ -1,0 +1,195 @@
+module io.github.edadma.surd
+@tests
+
+import sh.sysl.dal
+import sh.sysl.dal.Number
+import sysl.buf.{Buf, buf}
+
+// What the tests say about expressions.
+//
+// **`gives` compares the whole of a result**: its printed text, its structure, its value at every point
+// beside the value of what was written, and that its own text reads back as itself.
+
+unwrapped(r: Result[Expr, Error], what: string) -> Expr = r match
+    Ok(e) -> e
+    Err(e) -> panic(what + " is refused: " + e.describe())
+
+set_of(name: string) -> NumberSet = name match
+    "x" | "y" | "z" -> NumberSet.Real
+    "a" | "u" -> NumberSet.NonZero
+    "b" | "c" -> NumberSet.Positive
+    "d" | "g" -> NumberSet.Negative
+    "e" | "h" -> NumberSet.NonNegative
+    "i" | "j" -> NumberSet.Integer
+    "m" | "n" -> NumberSet.Natural
+    "k" | "l" -> NumberSet.PositiveInteger
+    _ -> NumberSet.Real
+
+sym(s: &Store, name: string) -> Expr = unwrapped(s.symbol(name, set_of(name)), name)
+
+num(s: &Store, text: string) -> Expr = unwrapped(s.number(number_at(text)), text)
+
+// The expression a tree says, by one operation at a time.
+built(s: &Store, t: &Tree) -> Result[Expr, Error] = *t match
+    Whole(n) -> s.number(n)
+    Name(name) -> s.symbol(name, set_of(name))
+    Plus(a, b) -> s.add(built(s, a)?, built(s, b)?)
+    Minus(a, b) -> s.subtract(built(s, a)?, built(s, b)?)
+    Times(a, b) -> s.multiply(built(s, a)?, built(s, b)?)
+    Over(a, b) -> s.divide(built(s, a)?, built(s, b)?)
+    Neg(a) -> s.negate(built(s, a)?)
+    To(a, b) -> s.power(built(s, a)?, built(s, b)?)
+    Of(f, args) ->
+        var own: Buf[Expr] = buf()
+
+        for a in args do own.push(built(s, a)?)
+
+        s.call(f, own.view())
+
+expr(s: &Store, text: string) -> Expr = unwrapped(built(s, read(text)), text)
+
+// An expression as a tree again, by reading its fields.
+tree_of(e: Expr) -> &Tree = e match
+    Int(n) -> Whole(Number.Int(n))
+    Num(p) -> Whole(p.n)
+    Sym(p) -> Name(p.name)
+    Sum(p) ->
+        var total: &Tree = Whole(p.constant)
+
+        for t in p.terms do total = Plus(total, Times(Whole(t.coef), tree_of(t.body)))
+
+        total
+    Prod(p) ->
+        var total: &Tree = Whole(p.coef)
+
+        for f in p.factors do total = Times(total, To(tree_of(f.base), tree_of(f.exp)))
+
+        total
+    Call(p) ->
+        var args: Buf[&Tree] = buf()
+
+        for a in p.args do args.push(tree_of(a))
+
+        Of(p.name, args)
+
+private number_shape(n: Number) -> string = n match
+    Number.Int(k) -> s"$k"
+    Number.Big(_) -> "big " + dal.to_string(n)
+    Number.Rat(_) -> dal.to_string(n)
+    Number.Real(_) -> panic("a float")
+
+private set_name(set: NumberSet) -> string = set match
+    NumberSet.Real -> "Real"
+    NumberSet.NonZero -> "NonZero"
+    NumberSet.Positive -> "Positive"
+    NumberSet.Negative -> "Negative"
+    NumberSet.NonNegative -> "NonNegative"
+    NumberSet.Integer -> "Integer"
+    NumberSet.Natural -> "Natural"
+    NumberSet.PositiveInteger -> "PositiveInteger"
+
+// The structure, field by field: a sum is `{constant; coefficient body, ...}`, a product is
+// `[coefficient; base^exponent, ...]`, and a symbol whose set is not the one its name has here says it.
+shape(e: Expr) -> string = e match
+    Int(n) -> s"$n"
+    Num(p) ->
+        p.n match
+            Number.Int(_) -> panic("a small integer on the heap")
+            _ -> number_shape(p.n)
+    Sym(p) -> if p.set == set_of(p.name) then p.name else p.name + ":" + set_name(p.set)
+    Sum(p) ->
+        var out = "{" + number_shape(p.constant) + ";"
+
+        for i in 0..<p.terms.len()
+            out = out + (if i > 0 then ", " else " ") + number_shape(p.terms[i].coef) + " " + shape(p.terms[i].body)
+
+        out + "}"
+    Prod(p) ->
+        var out = "[" + number_shape(p.coef) + ";"
+
+        for i in 0..<p.factors.len()
+            out = out + (if i > 0 then ", " else " ") + shape(p.factors[i].base) + "^" + shape(p.factors[i].exp)
+
+        out + "]"
+    Call(p) ->
+        var out = p.name + "("
+
+        for i in 0..<p.args.len() do out = out + (if i > 0 then ", " else "") + shape(p.args[i])
+
+        out + ")"
+
+// Every question that is answered "known", in one line.
+known(e: Expr) -> string
+    var out = ""
+
+    if known_defined(e) then out = out + "defined "
+    if known_integer(e) then out = out + "integer "
+    if known_positive(e) then out = out + "positive "
+    if known_negative(e) then out = out + "negative "
+    if known_nonnegative(e) then out = out + "nonnegative "
+    if known_nonzero(e) then out = out + "nonzero "
+
+    if out == "" then "nothing" else out[0..<out.len - 1]
+
+// Fails unless an expression has the value of a tree wherever the tree has one, and nowhere else. Answers
+// at how many points something was compared.
+agrees(t: &Tree, e: Expr, what: string) -> int
+    val back = tree_of(e)
+    var compared = 0
+
+    for row in 0..<point_count()
+        var at = point(row)
+        val want = value_of(t, &at)
+        val got = value_of(back, &at)
+
+        assert(values_agree(want, got),
+               s"$what at point $row is ${value_text(want)}, and ${text(e)} is ${value_text(got)}")
+
+        if is_claimed(want) && is_claimed(got) then compared += 1
+
+    compared
+
+// What was written gives this text and this structure, and is worth the same at every point.
+gives(s: &Store, input: string, printed: string, structure: string)
+    val t = read(input)
+    val e = unwrapped(built(s, t), input)
+
+    assert_eq(text(e), printed, "the text of " + input)
+    assert_eq(shape(e), structure, "the structure of " + input)
+    agrees(t, e, input)
+    assert_eq(shape(expr(s, printed)), structure, "the text read back, of " + input)
+
+// What was written is refused with exactly this, and the store builds afterwards as it did.
+refuses(s: &Store, input: string, message: string)
+    val before = expr(s, "3*x*y^2 - 5/6")
+
+    built(s, read(input)) match
+        Ok(e) -> panic(input + " is not refused, but is " + text(e))
+        Err(e) -> assert_eq(e.describe(), message, input)
+
+    assert_eq(shape(before), "{-5/6; 3 [1; x^1, y^2]}", "after " + input)
+    assert_eq(shape(expr(s, "3*x*y^2 - 5/6")), "{-5/6; 3 [1; x^1, y^2]}", "built after " + input)
+
+// Exactly these questions are answered "known" of what was written.
+knows(s: &Store, input: string, what: string) = assert_eq(known(expr(s, input)), what, input)
+
+// The two are different expressions, whichever is asked about first.
+differ(s: &Store, a: string, b: string)
+    val p = expr(s, a)
+    val q = expr(s, b)
+
+    assert(!same(p, q), a + " and " + b)
+    assert(!same(q, p), b + " and " + a)
+
+// The expressions some texts say, in order.
+exprs(s: &Store, texts: []const string) -> Buf[Expr]
+    var out: Buf[Expr] = buf()
+
+    for t in texts do out.push(expr(s, t))
+
+    out
+
+// A whole result, by its text and its structure.
+is(e: Expr, printed: string, structure: string)
+    assert_eq(text(e), printed)
+    assert_eq(shape(e), structure)

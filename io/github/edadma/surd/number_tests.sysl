@@ -1,0 +1,87 @@
+module io.github.edadma.surd
+@tests
+
+import sh.sysl.dal.{Number, NumberError}
+import sysl.math.bigint as big
+import sysl.math.rational as rational
+
+// Numbers, calls and symbols as a store builds them, and the refusals.
+
+@test("number: an exact number is kept in its smallest kind")
+smallest_kind()
+    val s = new_store()
+
+    is(unwrapped(s.number(Number.Int(-42)), "int"), "-42", "-42")
+    is(unwrapped(s.number(Number.Big(big.from_int(-42))), "small big"), "-42", "-42")
+    is(unwrapped(s.number(Number.Rat(rational.ratio(-84, 2))), "whole rational"), "-42", "-42")
+    is(unwrapped(s.number(Number.Rat(rational.ratio(15, -18))), "rational"), "-5/6", "-5/6")
+    is(num(s, "9223372036854775807"), "9223372036854775807", "9223372036854775807")
+    is(num(s, "9223372036854775808"), "9223372036854775808", "big 9223372036854775808")
+    is(num(s, "-9223372036854775808"), "-9223372036854775808", "-9223372036854775808")
+    is(num(s, "-9223372036854775809"), "-9223372036854775809", "big -9223372036854775809")
+
+@test("number: a float is refused, a whole one too")
+refuses_floats()
+    val s = new_store()
+    val before = expr(s, "3*x - 5/6")
+
+    for x in [2.5, -3.0, 0.0]
+        s.number(Number.Real(x)) match
+            Ok(e) -> panic("not refused, but " + text(e))
+            Err(e) -> assert_eq(e.describe(), "not an exact number")
+
+    is(before, "3*x - 5/6", "{-5/6; 3 x}")
+    is(num(s, "5/2"), "5/2", "5/2")
+
+@test("number_of is the number an expression is, and nothing for any other")
+numbers_of()
+    val s = new_store()
+
+    for t in ["-7", "5/6", "9223372036854775808"]
+        assert(number_of(expr(s, t)) == Some(number_at(t)), t)
+
+    for t in ["x", "x + 3", "3*x", "f(3)", "2^(1/2)", "0*x^(-1)"]
+        assert(number_of(expr(s, t)).is_none(), t)
+
+@test("symbol: a name and a set")
+symbols()
+    val s = new_store()
+    val names = [NumberSet.Real, NumberSet.NonZero, NumberSet.Positive, NumberSet.Negative,
+                 NumberSet.NonNegative, NumberSet.Integer, NumberSet.Natural, NumberSet.PositiveInteger]
+    val shapes = ["x", "x:NonZero", "x:Positive", "x:Negative", "x:NonNegative", "x:Integer", "x:Natural",
+                  "x:PositiveInteger"]
+
+    for i in 0..<names.len do is(unwrapped(s.symbol("x", names[i]), "x"), "x", shapes[i])
+
+    is(unwrapped(s.symbol("velocity", NumberSet.Positive), "velocity"), "velocity", "velocity:Positive")
+
+@test("call: a name and its arguments, in the order given")
+calls()
+    val s = new_store()
+    val args = exprs(s, ["3*x", "-5/6", "y + 1"])
+
+    is(unwrapped(s.call("f", args.view()), "f"), "f(3*x, -5/6, y + 1)", "f([3; x^1], -5/6, {1; 1 y})")
+    is(unwrapped(s.call("f", []), "f"), "f()", "f()")
+    is(unwrapped(s.call("log", args.view()[1..<2]), "log"), "log(-5/6)", "log(-5/6)")
+
+@test("call: nothing is computed")
+calls_stay()
+    val s = new_store()
+
+    gives(s, "sin(0)", "sin(0)", "sin(0)")
+    gives(s, "sqrt(4)", "sqrt(4)", "sqrt(4)")
+    gives(s, "exp(log(b))", "exp(log(b))", "exp(log(b))")
+
+@test("errors: what each says")
+errors()
+    assert_eq(Error.DivisionByZero.describe(), "division by zero")
+    assert_eq(Error.TooLarge.describe(), "result too large")
+    assert_eq(Error.NotExact.describe(), "not an exact number")
+    assert_eq(Error.NotASymbol.describe(), "only a symbol can be substituted for")
+    assert_eq(Error.OutOfMemory.describe(), "out of memory")
+
+@test("errors: which each of the number tower's becomes")
+number_errors()
+    assert_eq(Error.from(NumberError.DivisionByZero).describe(), "division by zero")
+    assert_eq(Error.from(NumberError.ExponentTooLarge).describe(), "result too large")
+    assert_eq(Error.from(NumberError.NeedsFloat).describe(), "not an exact number")

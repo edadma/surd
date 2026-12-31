@@ -1,0 +1,83 @@
+module io.github.edadma.surd
+@tests
+
+import sysl.buf.{Buf, buf}
+
+// Trees made at random from a seed, the same every time.
+//
+// They are made to meet: a case draws its bases from a pool of three, so that the operands of one sum or
+// product share them, and its exponents from those the rules tell apart.
+struct Maker
+    state: u64
+    pool: Buf[&Tree]
+
+    // A number from 0 to `n - 1`.
+    below(*self, n: usize) -> usize
+        self.state = self.state ^ self.state << 13
+        self.state = self.state ^ self.state >> 7
+        self.state = self.state ^ self.state << 17
+
+        usize((self.state >> 11) % u64(n))
+
+    one_of(*self, texts: []const string) -> &Tree = read(texts[self.below(texts.len)])
+
+    leaf(*self) -> &Tree = self.one_of(["x", "y", "x", "z", "a", "b", "c", "d", "e", "i", "n", "k"])
+
+    number(*self) -> &Tree = self.one_of(["2", "-1", "3", "-2", "1/2", "-2/3", "5/6", "4", "-3", "3/4"])
+
+    exponent(*self) -> &Tree = self.one_of(["2", "3", "-1", "-2", "2", "-1", "1/2", "-1/2", "2/3", "5/2", "0", "n",
+                                            "i", "x", "1/y", "n + 1", "x - 3/2", "-x", "1/z - 1/z"])
+
+    // A base: mostly a leaf, or a sum, a power, a call or a number.
+    base(*self) -> &Tree = self.below(12) match
+        0 -> Plus(Times(self.number(), self.leaf()), self.number())
+        1 -> Plus(Times(self.number(), self.leaf()), Times(self.number(), self.leaf()))
+        2 -> Plus(To(self.leaf(), read("-1")), self.number())
+        3 -> To(self.leaf(), self.exponent())
+        4 -> self.one_of(["sin(x)", "log(b)", "log(x)", "sqrt(e)", "f(y)", "log(1/x)"])
+        5 -> self.number()
+        6 -> Times(self.leaf(), self.leaf())
+        _ -> self.leaf()
+
+    fresh_pool(*self)
+        self.pool = buf()
+
+        for _ in 0..<3 do self.pool.push(self.base())
+
+    shared(*self) -> &Tree = self.pool[self.below(self.pool.len())]
+
+    power(*self) -> &Tree
+        val base = self.shared()
+
+        if self.below(3) == 0 then base else To(base, self.exponent())
+
+    operand(*self) -> &Tree = self.below(12) match
+        0 -> self.number()
+        1 -> Plus(self.power(), self.power())
+        2 -> Minus(self.power(), Times(self.number(), self.shared()))
+        3 -> Times(self.power(), self.power())
+        4 -> Times(read("0"), self.power())
+        5 -> Over(self.shared(), self.shared())
+        6 -> Times(self.number(), Plus(self.shared(), self.number()))
+        7 -> Neg(self.power())
+        8 -> Times(self.number(), self.power())
+        _ -> self.power()
+end Maker
+
+maker(seed: u64) -> Maker = Maker(seed, buf())
+
+tree_text(t: &Tree) -> string = *t match
+    Whole(n) -> sh.sysl.dal.to_string(n)
+    Name(s) -> s
+    Plus(a, b) -> "(" + tree_text(a) + " + " + tree_text(b) + ")"
+    Minus(a, b) -> "(" + tree_text(a) + " - " + tree_text(b) + ")"
+    Times(a, b) -> "(" + tree_text(a) + " * " + tree_text(b) + ")"
+    Over(a, b) -> "(" + tree_text(a) + " / " + tree_text(b) + ")"
+    Neg(a) -> "(-" + tree_text(a) + ")"
+    To(a, b) -> "(" + tree_text(a) + ")^(" + tree_text(b) + ")"
+    Of(f, args) ->
+        var out = f + "("
+
+        for i in 0..<args.len() do out = out + (if i > 0 then ", " else "") + tree_text(args[i])
+
+        out + ")"

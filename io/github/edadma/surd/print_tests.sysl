@@ -1,0 +1,113 @@
+module io.github.edadma.surd
+@tests
+
+// Printing: each row of the table, each place brackets go, and each place they must not. `gives` also reads
+// the text back and compares the structures.
+
+private prints(s: &Store, input: string, want: string)
+    val e = expr(s, input)
+
+    assert_eq(text(e), want, input)
+    assert_eq(shape(expr(s, want)), shape(e), "read back: " + want)
+
+@test("prints a sum in order, a term with its coefficient, and the constant last")
+prints_sum()
+    val s = new_store()
+
+    prints(s, "1 + 3*x + x^2", "x^2 + 3*x + 1")
+
+@test("prints a negative term or constant with a minus sign")
+prints_negative_terms()
+    val s = new_store()
+
+    prints(s, "-2*y + x", "x - 2*y")
+    prints(s, "-3*x - y - 5/6", "-3*x - y - 5/6")
+    prints(s, "-x + 5", "-x + 5")
+
+@test("prints a coefficient of -1 as a sign and one of 1 not at all")
+prints_unit_coefficient()
+    val s = new_store()
+
+    prints(s, "(-1)*x", "-x")
+    prints(s, "-x*(y + 3)", "-x*(y + 3)")
+    prints(s, "-b^x", "-b^x")
+    prints(s, "11*x", "11*x")
+
+@test("prints a fraction bare as a coefficient")
+prints_fraction_coefficient()
+    val s = new_store()
+
+    prints(s, "1/2*x", "1/2*x")
+    prints(s, "-5/6*x*y", "-5/6*x*y")
+
+@test("prints a negative exponent in brackets")
+prints_negative_exponent()
+    val s = new_store()
+
+    prints(s, "1/x", "x^(-1)")
+    prints(s, "5*x^(-3)*y", "5*x^(-3)*y")
+
+@test("prints a fractional exponent in brackets, and a whole one bare")
+prints_fractional_exponent()
+    val s = new_store()
+
+    prints(s, "x^(1/2)", "x^(1/2)")
+    prints(s, "x^12", "x^12")
+
+@test("prints a symbol or a call bare as an exponent, and anything longer in brackets")
+prints_symbolic_exponent()
+    val s = new_store()
+
+    prints(s, "x^y", "x^y")
+    prints(s, "x^sin(y)", "x^sin(y)")
+    prints(s, "x^(2*y)", "x^(2*y)")
+    prints(s, "x^(-y)", "x^(-y)")
+    prints(s, "x^(y^2)", "x^(y^2)")
+    prints(s, "x^(y + 1)", "x^(y + 1)")
+
+@test("prints a sum in brackets as a factor and as a base")
+prints_sum_factor()
+    val s = new_store()
+
+    prints(s, "(x + 1)^2", "(x + 1)^2")
+    prints(s, "(x + 1)*y", "y*(x + 1)")
+
+@test("prints a negative or fractional number in brackets as a base")
+prints_number_base()
+    val s = new_store()
+
+    prints(s, "(-2)^n", "(-2)^n")
+    prints(s, "(5/6)^n", "(5/6)^n")
+    prints(s, "7^n", "7^n")
+    prints(s, "3*(-2)^n", "3*(-2)^n")
+
+@test("prints a power as a base in brackets")
+prints_power_base()
+    val s = new_store()
+
+    prints(s, "(x^2)^y", "(x^2)^y")
+    prints(s, "(x*y)^z", "(x*y)^z")
+    prints(s, "sin(x)^2", "sin(x)^2")
+
+@test("prints a call with its arguments apart, and bare")
+prints_call()
+    val s = new_store()
+
+    prints(s, "f(x + 1, -3, y*x)", "f(x + 1, -3, x*y)")
+    prints(s, "f()", "f()")
+
+@test("prints numbers")
+prints_numbers()
+    val s = new_store()
+
+    prints(s, "-7", "-7")
+    prints(s, "0", "0")
+    prints(s, "-15/18", "-5/6")
+    prints(s, "-2^70", "-1180591620717411303424")
+
+@test("prints a coefficient of 0")
+prints_zero_coefficient()
+    val s = new_store()
+
+    prints(s, "0/x", "0*x^(-1)")
+    prints(s, "y + 0/x", "y + 0*x^(-1)")

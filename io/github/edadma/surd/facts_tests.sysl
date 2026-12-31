@@ -1,0 +1,261 @@
+module io.github.edadma.surd
+@tests
+
+// What is known. Each case names every question that is answered "known", so that an answer given where it
+// may not be fails as one that is missing does.
+
+@test("the sets: what each says of its symbols")
+sets()
+    val s = new_store()
+
+    knows(s, "x", "defined")
+    knows(s, "a", "defined nonzero")
+    knows(s, "b", "defined positive nonnegative nonzero")
+    knows(s, "d", "defined negative nonzero")
+    knows(s, "e", "defined nonnegative")
+    knows(s, "i", "defined integer")
+    knows(s, "n", "defined integer nonnegative")
+    knows(s, "k", "defined integer positive nonnegative nonzero")
+
+@test("numbers: everything is known of one")
+numbers()
+    val s = new_store()
+
+    knows(s, "7", "defined integer positive nonnegative nonzero")
+    knows(s, "-7", "defined integer negative nonzero")
+    knows(s, "0", "defined integer nonnegative")
+    knows(s, "5/6", "defined positive nonnegative nonzero")
+    knows(s, "-5/6", "defined negative nonzero")
+    knows(s, "9223372036854775808", "defined integer positive nonnegative nonzero")
+    knows(s, "-9223372036854775809", "defined integer negative nonzero")
+
+@test("integer: a sum with whole coefficients and constant of integers")
+integer_sum()
+    val s = new_store()
+
+    knows(s, "3*i - 2*n + 5", "defined integer")
+    knows(s, "3*i - 2*n + 1/2", "defined")
+    knows(s, "3*i - 2/5*n + 5", "defined")
+    knows(s, "3*i - 2*x + 5", "defined")
+
+@test("integer: a product with a whole coefficient of integers")
+integer_product()
+    val s = new_store()
+
+    knows(s, "-4*i*j", "defined integer")
+    knows(s, "5/6*i*j", "defined")
+    knows(s, "-4*i*x", "defined")
+
+@test("integer: an integer to a literal integer power of 0 or more")
+integer_power()
+    val s = new_store()
+
+    knows(s, "i^3", "defined integer")
+    knows(s, "k^(-3)", "defined positive nonnegative nonzero")
+    knows(s, "k^n", "defined positive nonnegative nonzero")
+    knows(s, "k^(1/2)", "defined positive nonnegative nonzero")
+    knows(s, "x^3", "defined")
+
+@test("positive: a sum of nonnegatives with at least one positive")
+positive_sum()
+    val s = new_store()
+
+    knows(s, "3*b + 5/2*e", "defined positive nonnegative nonzero")
+    knows(s, "2/3*e + 7", "defined positive nonnegative nonzero")
+    knows(s, "1/3*e - 2*d", "defined positive nonnegative nonzero")
+    knows(s, "x^2 + b", "defined positive nonnegative nonzero")
+    knows(s, "b - c", "defined")
+    knows(s, "b - 5", "defined")
+    knows(s, "b + x", "defined")
+    knows(s, "b + a", "defined")
+    knows(s, "b + d", "defined")
+
+@test("positive: a product whose signs make it so")
+positive_product()
+    val s = new_store()
+
+    knows(s, "2/3*b*c", "defined positive nonnegative nonzero")
+    knows(s, "5*d*g", "defined positive nonnegative nonzero")
+    knows(s, "-3*b*d", "defined positive nonnegative nonzero")
+    knows(s, "-3*b*c", "defined negative nonzero")
+    knows(s, "3*d*b", "defined negative nonzero")
+    knows(s, "b*x", "defined")
+    knows(s, "b*a", "defined nonzero")
+    knows(s, "b*e", "defined nonnegative")
+
+@test("positive: a positive base to a power known to be real")
+positive_real_power()
+    val s = new_store()
+
+    knows(s, "b^x", "defined positive nonnegative nonzero")
+    knows(s, "b^(-5/3)", "defined positive nonnegative nonzero")
+    knows(s, "b^(1/y)", "nothing")
+    knows(s, "e^x", "nothing")
+    knows(s, "a^x", "nothing")
+    knows(s, "d^(1/3)", "nothing")
+
+@test("positive: an even literal power of a nonzero")
+positive_even_power()
+    val s = new_store()
+
+    knows(s, "a^6", "defined positive nonnegative nonzero")
+    knows(s, "a^(-4)", "defined positive nonnegative nonzero")
+    knows(s, "d^2", "defined positive nonnegative nonzero")
+    knows(s, "a^5", "defined nonzero")
+    knows(s, "a^(-3)", "defined nonzero")
+    knows(s, "a^i", "defined nonzero")
+    knows(s, "x^(-4)", "nothing")
+    knows(s, "a^36893488147419103232", "defined positive nonnegative nonzero")
+    knows(s, "a^36893488147419103233", "defined nonzero")
+
+@test("negative: a sum of nonpositives with at least one negative")
+negative_sum()
+    val s = new_store()
+
+    knows(s, "2*d - 3*e", "defined negative nonzero")
+    knows(s, "-e - 7/2", "defined negative nonzero")
+    knows(s, "5/3*d - 2*b", "defined negative nonzero")
+    knows(s, "-e - h", "defined")
+    knows(s, "d + e", "defined")
+    knows(s, "d + 5", "defined")
+
+@test("negative: an odd literal power of a negative")
+negative_odd_power()
+    val s = new_store()
+
+    knows(s, "d^3", "defined negative nonzero")
+    knows(s, "d^(-3)", "defined negative nonzero")
+    knows(s, "-a^2", "defined negative nonzero")
+    knows(s, "d^i", "defined nonzero")
+    knows(s, "x^3", "defined")
+
+@test("nonnegative: sums and products of nonnegatives")
+nonnegative_parts()
+    val s = new_store()
+
+    knows(s, "2/3*e + 5*h", "defined nonnegative")
+    knows(s, "3*e*h", "defined nonnegative")
+    knows(s, "-3*e*h", "defined")
+    knows(s, "e - h", "defined")
+    knows(s, "e^3", "defined nonnegative")
+    knows(s, "n^3", "defined integer nonnegative")
+
+@test("nonnegative: a nonpositive part is the negative of a nonnegative one")
+nonpositive_parts()
+    val s = new_store()
+
+    knows(s, "-e*d", "defined nonnegative")
+    knows(s, "(-e - h)*(d - e)", "defined nonnegative")
+    knows(s, "(-e - h)*b", "defined")
+    knows(s, "e*d", "defined")
+
+@test("nonnegative: an even literal power, 0 or more, of anything real and defined")
+nonnegative_even_power()
+    val s = new_store()
+
+    knows(s, "x^4", "defined nonnegative")
+    knows(s, "(x + y)^6", "defined nonnegative")
+    knows(s, "i^2", "defined integer nonnegative")
+    knows(s, "sin(x)^2", "defined nonnegative")
+    knows(s, "x^5", "defined")
+    knows(s, "log(x)^2", "nothing")
+    knows(s, "x^(-2)", "nothing")
+
+@test("nonzero: a product with a coefficient other than 0 of nonzero bases")
+nonzero_product()
+    val s = new_store()
+
+    knows(s, "-2/7*a*u", "defined nonzero")
+    knows(s, "a^3*u^(-5)", "defined nonzero")
+    knows(s, "a*u^i", "defined nonzero")
+    knows(s, "a*x", "defined")
+    knows(s, "a + u", "defined")
+    knows(s, "a^(1/2)", "nothing")
+
+@test("defined: sums and products of defined parts")
+defined_parts()
+    val s = new_store()
+
+    knows(s, "x + 3*y*z", "defined")
+    knows(s, "x + 1/y", "nothing")
+    knows(s, "x*log(y)", "nothing")
+    knows(s, "b + 1/y", "nothing")
+
+@test("defined: a base to a literal integer power of 0 or more")
+defined_power()
+    val s = new_store()
+
+    knows(s, "(x - y)^5", "defined")
+    knows(s, "(x - y)^(-5)", "nothing")
+    knows(s, "log(x)^5", "nothing")
+    knows(s, "log(x)^0", "nothing")
+
+@test("defined: a nonzero base to a known integer")
+defined_integer_power()
+    val s = new_store()
+
+    knows(s, "a^i", "defined nonzero")
+    knows(s, "x^i", "nothing")
+    knows(s, "x^n", "nothing")
+    knows(s, "a^x", "nothing")
+
+@test("defined: a positive base to any defined power")
+defined_positive_power()
+    val s = new_store()
+
+    knows(s, "2^x", "defined positive nonnegative nonzero")
+    knows(s, "2^log(x)", "nothing")
+    knows(s, "(-2)^x", "nothing")
+    knows(s, "0^x", "nothing")
+
+@test("defined: sin, cos and exp of one defined argument")
+total_functions()
+    val s = new_store()
+
+    knows(s, "sin(x)", "defined")
+    knows(s, "cos(x)", "defined")
+    knows(s, "exp(x)", "defined")
+    knows(s, "sin(1/x)", "nothing")
+    knows(s, "cos(1/x)", "nothing")
+    knows(s, "exp(1/x)", "nothing")
+    knows(s, "sin(x, y)", "nothing")
+    knows(s, "cos(x, y)", "nothing")
+    knows(s, "exp()", "nothing")
+
+@test("defined: log of one positive argument")
+log_function()
+    val s = new_store()
+
+    knows(s, "log(b + e)", "defined")
+    knows(s, "log(e)", "nothing")
+    knows(s, "log(a)", "nothing")
+    knows(s, "log(d)", "nothing")
+    knows(s, "log(b, c)", "nothing")
+    knows(s, "log()", "nothing")
+
+@test("defined: sqrt of one nonnegative argument")
+sqrt_function()
+    val s = new_store()
+
+    knows(s, "sqrt(e)", "defined")
+    knows(s, "sqrt(0)", "defined")
+    knows(s, "sqrt(x)", "nothing")
+    knows(s, "sqrt(d)", "nothing")
+    knows(s, "sqrt(e, h)", "nothing")
+
+@test("defined: no other function is known to be")
+other_functions()
+    val s = new_store()
+
+    knows(s, "f(b)", "nothing")
+    knows(s, "tan(x)", "nothing")
+    knows(s, "sine(x)", "nothing")
+
+@test("every answer but defined is only for what is known to be defined")
+only_where_defined()
+    val s = new_store()
+
+    knows(s, "1 + 0*x^(-1)", "nothing")
+    knows(s, "0*x^(-1)", "nothing")
+    knows(s, "b*c^(1/x)", "nothing")
+    knows(s, "1 + 0*x", "defined integer positive nonnegative nonzero")

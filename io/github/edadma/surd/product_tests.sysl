@@ -1,0 +1,240 @@
+module io.github.edadma.surd
+@tests
+
+// The rules for products, each beside what it must leave alone.
+
+@test("product 1: a product inside a product is flattened, and coefficients multiply")
+flattens_products()
+    val s = new_store()
+
+    gives(s, "(3*x*y)*(5*x*z)", "15*x^2*y*z", "[15; x^2, y^1, z^1]")
+    gives(s, "(-2/3*z)*((9/4*y)*x)", "-3/2*x*y*z", "[-3/2; x^1, y^1, z^1]")
+
+@test("product 1: a sum is not flattened into a product")
+does_not_flatten_sums()
+    val s = new_store()
+
+    gives(s, "z*(x*y + 3)", "z*(x*y + 3)", "[1; z^1, {3; 1 [1; x^1, y^1]}^1]")
+
+@test("product 2: a number multiplies through a sum it stands alone with")
+multiplies_through()
+    val s = new_store()
+
+    gives(s, "2*(x + 1)", "2*x + 2", "{2; 2 x}")
+    gives(s, "(x - 4/3*y + 5/2)*(-6)", "-6*x + 8*y - 15", "{-15; -6 x, 8 y}")
+    gives(s, "1/3*(6*x + 5)", "2*x + 5/3", "{5/3; 2 x}")
+    gives(s, "2/3*(3*x + 0*y^(-1))", "2*x + 0*y^(-1)", "{0; 2 x, 0 [1; y^-1]}")
+
+@test("product 2: nothing else multiplies through a sum")
+does_not_multiply_through()
+    val s = new_store()
+
+    gives(s, "x*(x + 1)", "x*(x + 1)", "[1; x^1, {1; 1 x}^1]")
+    gives(s, "3*b*(x + 5)", "3*b*(x + 5)", "[3; b^1, {5; 1 x}^1]")
+    gives(s, "(y + 3)*(x + 5)", "(x + 5)*(y + 3)", "[1; {5; 1 x}^1, {3; 1 y}^1]")
+    gives(s, "3*(x + 5)^2", "3*(x + 5)^2", "[3; {5; 1 x}^2]")
+    gives(s, "2^(1/2)*(x + 5)", "(x + 5)*2^(1/2)", "[1; {5; 1 x}^1, 2^1/2]")
+
+@test("product 2: a sum left alone with the number again has it multiplied through")
+multiplies_through_again()
+    val s = new_store()
+
+    gives(s, "(4*x + 6)*a*a^(-1)", "4*x + 6", "{6; 4 x}")
+
+@test("product 3: a coefficient of 0 removes what is known to be defined")
+zero_removes()
+    val s = new_store()
+
+    gives(s, "0*x", "0", "0")
+    gives(s, "0*(x + 5)*sin(y)*a^(-3)*b^z", "0", "0")
+
+@test("product 3: a coefficient of 0 keeps what is not known to be defined")
+zero_keeps()
+    val s = new_store()
+
+    gives(s, "0*x^(-1)", "0*x^(-1)", "[0; x^-1]")
+    gives(s, "y*log(x)*(z + 5)*0", "0*log(x)", "[0; log(x)^1]")
+    gives(s, "0*z^(-1)*x^(1/2)*y", "0*x^(1/2)*z^(-1)", "[0; x^1/2, z^-1]")
+    gives(s, "3*y*x^(-1)", "3*x^(-1)*y", "[3; x^-1, y^1]")
+
+@test("product 3: a positive base leaves the undefined parts of its exponent")
+zero_opens_exponents()
+    val s = new_store()
+
+    gives(s, "0*b^(1/y + 2)", "0*y^(-1)", "[0; y^-1]")
+    gives(s, "0*b^(x/y + log(z))", "0*y^(-1)*log(z)", "[0; y^-1, log(z)^1]")
+    gives(s, "0*d^(1/y + 2)", "0*d^(y^(-1) + 2)", "[0; d^{2; 1 [1; y^-1]}]")
+    gives(s, "0*e^(1/y)", "0*e^(y^(-1))", "[0; e^[1; y^-1]]")
+
+@test("product 3: a part is kept once, whatever power it has")
+zero_keeps_once()
+    val s = new_store()
+
+    gives(s, "0*x^(-5)", "0*x^(-1)", "[0; x^-1]")
+    gives(s, "0*log(x)^3", "0*log(x)", "[0; log(x)^1]")
+    gives(s, "0*log(x)^0", "0*log(x)", "[0; log(x)^1]")
+    gives(s, "0*x^(-1)*b^(1/x)", "0*x^(-1)", "[0; x^-1]")
+    gives(s, "0*(x + 1/y)^2", "0*y^(-1)", "[0; y^-1]")
+    gives(s, "0*(x + 1/y)^(-2)", "0*(x + y^(-1))^(-1)", "[0; {0; 1 x, 1 [1; y^-1]}^-1]")
+
+@test("product 3: a sum leaves the undefined parts of all its terms")
+zero_opens_sums()
+    val s = new_store()
+
+    gives(s, "0*(1/x + 3*z)", "0*x^(-1)", "[0; x^-1]")
+    gives(s, "0*(5*z/y + 1/x)", "0*x^(-1)*y^(-1)", "[0; x^-1, y^-1]")
+
+@test("product 4: literal integer exponents that are both positive, or both negative, add")
+adds_like_signs()
+    val s = new_store()
+
+    gives(s, "x^2*x^5", "x^7", "[1; x^7]")
+    gives(s, "x^(-2)*x^(-5)", "x^(-7)", "[1; x^-7]")
+    gives(s, "log(x)*log(x)^4", "log(x)^5", "[1; log(x)^5]")
+    gives(s, "(x + 5)^2*(x + 5)", "(x + 5)^3", "[1; {5; 1 x}^3]")
+
+@test("product 4: exponents of unlike sign stay apart where the base may be 0")
+keeps_unlike_signs()
+    val s = new_store()
+
+    gives(s, "x^(-1)*x^2", "x^2*x^(-1)", "[1; x^2, x^-1]")
+    gives(s, "x/x", "x*x^(-1)", "[1; x^1, x^-1]")
+    gives(s, "x^2*x^(-5)*x^3*x^(-2)", "x^5*x^(-7)", "[1; x^5, x^-7]")
+    gives(s, "e^3*e^(-1)", "e^3*e^(-1)", "[1; e^3, e^-1]")
+
+@test("product 4: any literal integer exponents add where the base is nonzero")
+adds_for_nonzero()
+    val s = new_store()
+
+    gives(s, "a^(-2)*a^5", "a^3", "[1; a^3]")
+    gives(s, "a^2*a^(-5)", "a^(-3)", "[1; a^-3]")
+    gives(s, "3*d/d", "3", "3")
+
+@test("product 4: exponents that are not literal integers do not add where the base may be negative")
+keeps_other_exponents()
+    val s = new_store()
+
+    gives(s, "x^(1/2)*x^(1/2)", "x^(1/2)*x^(1/2)", "[1; x^1/2, x^1/2]")
+    gives(s, "a^(1/3)*a^(2/3)", "a^(2/3)*a^(1/3)", "[1; a^2/3, a^1/3]")
+    gives(s, "a^j*a^i*a^3*a^(-1)", "a^i*a^j*a^2", "[1; a^i, a^j, a^2]")
+    gives(s, "(-2)^x*(-2)^y", "(-2)^x*(-2)^y", "[1; -2^x, -2^y]")
+
+@test("product 4: any exponents add where the base is positive")
+adds_for_positive()
+    val s = new_store()
+
+    gives(s, "b^(1/2)*b^x*b^(2/3)", "b^(x + 7/6)", "[1; b^{7/6; 1 x}]")
+    gives(s, "b*b^x", "b^(x + 1)", "[1; b^{1; 1 x}]")
+    gives(s, "b^x*b^(-x)", "1", "1")
+    gives(s, "b^(1/y)*b^(-1/y)", "b^(0*y^(-1))", "[1; b^[0; y^-1]]")
+    gives(s, "2^x*2^(3*y)", "2^(x + 3*y)", "[1; 2^{0; 1 x, 3 y}]")
+
+@test("product 4: different bases never combine")
+keeps_bases_apart()
+    val s = new_store()
+
+    gives(s, "y^3*x^2", "x^2*y^3", "[1; x^2, y^3]")
+    gives(s, "(x + 5)^2*(x + 7)^3", "(x + 5)^2*(x + 7)^3", "[1; {5; 1 x}^2, {7; 1 x}^3]")
+    gives(s, "b^x*c^x", "b^x*c^x", "[1; b^x, c^x]")
+    gives(s, "2^(1/2)*3^(1/2)", "2^(1/2)*3^(1/2)", "[1; 2^1/2, 3^1/2]")
+
+    val real = sym(s, "x")
+    val positive = unwrapped(s.symbol("x", NumberSet.Positive), "x")
+
+    is(unwrapped(s.product([positive, real, positive]), "product"), "x*x^2", "[1; x^1, x:Positive^2]")
+
+@test("product 4: what combining gives combines with the rest")
+combines_again()
+    val s = new_store()
+
+    gives(s, "5*2^(1/2)*x*2^(1/2)", "10*x", "[10; x^1]")
+    gives(s, "(a^2)^(1/2)*a*(a^2)^(1/2)", "a^3", "[1; a^3]")
+
+@test("product 5: a sum among several factors has its number taken out")
+takes_number_out()
+    val s = new_store()
+
+    gives(s, "(2*x + 2)*(x + 1)", "2*(x + 1)^2", "[2; {1; 1 x}^2]")
+    gives(s, "(2*x + 2)*y", "2*y*(x + 1)", "[2; y^1, {1; 1 x}^1]")
+    gives(s, "(4*x - 6*y)*z", "2*z*(2*x - 3*y)", "[2; z^1, {0; 2 x, -3 y}^1]")
+    gives(s, "(x + 5)*z", "z*(x + 5)", "[1; z^1, {5; 1 x}^1]")
+
+@test("product 5: a fraction is taken out, leaving whole coefficients")
+takes_fraction_out()
+    val s = new_store()
+
+    gives(s, "(1/2*x + 1/3)*y", "1/6*y*(3*x + 2)", "[1/6; y^1, {2; 3 x}^1]")
+    gives(s, "(4/3*x + 10/9*z)*y", "2/9*y*(6*x + 5*z)", "[2/9; y^1, {0; 6 x, 5 z}^1]")
+
+@test("product 5: the sign taken out makes the first term positive")
+takes_sign_out()
+    val s = new_store()
+
+    gives(s, "(-x - y)^2", "(x + y)^2", "[1; {0; 1 x, 1 y}^2]")
+    gives(s, "(-x + 3*y)*z", "-z*(x - 3*y)", "[-1; z^1, {0; 1 x, -3 y}^1]")
+    gives(s, "(x - y)*(y - x)", "-(x - y)^2", "[-1; {0; 1 x, -1 y}^2]")
+    gives(s, "(0*x^(-1) - 3)*y", "-3*y*(0*x^(-1) + 1)", "[-3; y^1, {1; 0 [1; x^-1]}^1]")
+
+@test("product 5: a sum to a power has its number taken out")
+takes_number_out_of_power()
+    val s = new_store()
+
+    gives(s, "(6*x + 4)^(-2)", "1/4*(3*x + 2)^(-2)", "[1/4; {2; 3 x}^-2]")
+    gives(s, "(-4*x + 6)^3", "-8*(2*x - 3)^3", "[-8; {-3; 2 x}^3]")
+    gives(s, "(2/x + 6)^0", "(x^(-1) + 3)^0", "[1; {3; 1 [1; x^-1]}^0]")
+
+@test("product 5: a sum alone, or to any other power, keeps its number")
+keeps_number_in()
+    val s = new_store()
+
+    gives(s, "4*x - 6*y", "4*x - 6*y", "{0; 4 x, -6 y}")
+    gives(s, "(2*x + 2)^n", "(2*x + 2)^n", "[1; {2; 2 x}^n]")
+    gives(s, "(2*b + 2)^(1/2)", "(2*b + 2)^(1/2)", "[1; {2; 2 b}^1/2]")
+    gives(s, "sin(4*x + 6)", "sin(4*x + 6)", "sin({6; 4 x})")
+
+@test("product 6: a product of nothing is its coefficient")
+product_of_nothing()
+    val s = new_store()
+
+    is(unwrapped(s.product([]), "nothing"), "1", "1")
+    is(unwrapped(s.product(exprs(s, ["5/6", "-3/7", "4"]).view()), "numbers"), "-10/7", "-10/7")
+
+@test("product 6: one factor with exponent 1 and coefficient 1 is its base")
+product_of_one()
+    val s = new_store()
+
+    gives(s, "5*x*1/5", "x", "x")
+    gives(s, "sin(x)*2*1/2", "sin(x)", "sin(x)")
+    is(unwrapped(s.product([expr(s, "4*x + 6")]), "one"), "4*x + 6", "{6; 4 x}")
+    gives(s, "5*x", "5*x", "[5; x^1]")
+    gives(s, "x^5", "x^5", "[1; x^5]")
+
+@test("product multiplies everything it is given, in any number")
+multiplies_many()
+    val s = new_store()
+    val parts = exprs(s, ["3*y", "-5/6", "x^2", "4*x + 2", "y^4", "z*x"])
+
+    is(unwrapped(s.product(parts.view()), "product"), "-5*x^3*y^5*z*(2*x + 1)",
+       "[-5; x^3, y^5, z^1, {1; 2 x}^1]")
+    is(unwrapped(s.product(parts.view()[1..<4]), "part"), "-5/3*x^2*(2*x + 1)", "[-5/3; x^2, {1; 2 x}^1]")
+
+@test("negate is (-1)*a")
+negates()
+    val s = new_store()
+
+    is(unwrapped(s.negate(expr(s, "5/6")), "a number"), "-5/6", "-5/6")
+    is(unwrapped(s.negate(expr(s, "-7*x")), "a product"), "7*x", "[7; x^1]")
+    is(unwrapped(s.negate(expr(s, "3*x - y + 5")), "a sum"), "-3*x + y - 5", "{-5; -3 x, 1 y}")
+
+@test("divide is a * b^(-1), and not b / a")
+divides()
+    val s = new_store()
+    val a = expr(s, "3*x*y")
+    val b = expr(s, "5*z^2")
+
+    is(unwrapped(s.divide(a, b), "a / b"), "3/5*x*y*z^(-2)", "[3/5; x^1, y^1, z^-2]")
+    is(unwrapped(s.divide(b, a), "b / a"), "5/3*x^(-1)*y^(-1)*z^2", "[5/3; x^-1, y^-1, z^2]")
+    is(unwrapped(s.divide(num(s, "7"), num(s, "-21")), "7 / -21"), "-1/3", "-1/3")
+    refuses(s, "x/0", "division by zero")
+    refuses(s, "0/0", "division by zero")
+    refuses(s, "5/(3*y - 3*y)", "division by zero")
