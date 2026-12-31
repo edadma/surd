@@ -311,6 +311,31 @@ They are part of building a value, so they must always make progress and leave o
 looks for rules that loop or disagree, though it cannot find every case. Identities that are a matter
 of taste, such as `sin^2 + cos^2 => 1`, stay in rule sets that a program applies when it wants them.
 
+### Rules of a structure
+
+A structure may state rules too, and every domain that has the structure inherits them:
+
+```
+structure Group extends Monoid
+  inv(a)
+  ?a * inv(?a) => one
+  inv(?a) * ?a => one
+  inv(inv(?a)) => a
+
+structure Field extends CommutativeRing
+  inverse(a) when a != 0
+  ?a * inverse(?a) => one   when a != 0
+```
+
+- **On expressions, they rewrite.** With `g in G` for any group `G`, `inv(inv(g))` is `g`.
+- **On elements, they are checked.** An element's own code computes its value, so nothing is left to rewrite;
+  `check(G)` tests that both sides of every inherited rule agree.
+- **Where a structure's rule and a domain's both apply, the more particular wins,** as when choosing a
+  definition (section 11).
+
+A law such as `associative(*)` has no direction, so it cannot be a rule: it says how terms may be regrouped or
+reordered, and matching and canonical form use it for that.
+
 ### Laws
 
 Laws come from a fixed vocabulary: `associative`, `commutative`, `identity`, `inverse`, `idempotent`,
@@ -472,15 +497,16 @@ its clauses, and a rule set offers every rule that applies.
 
 ## 12. Rules and strategies (proposed)
 
-A rule has one of three homes:
+A rule has one of four homes, from the most general to the most particular:
 
 | Home | For | Applied | Example |
 |---|---|---|---|
+| a structure | what is always true, and always simpler, in every domain of that kind | whenever a value of such a domain is built | `inv(inv(?a)) => a` in `Group` |
 | a domain | what is always true there and always simpler | whenever a value is built | `i^2 => -1` in `Complex` |
 | a symbolic function | that function's own values | whenever it is called | `sin(0) => 0` |
 | a rule set | what is true, but a matter of choice | only when a program asks | `sin(?a)^2 + cos(?a)^2 => 1` |
 
-This section is about the third.
+This section is about the last.
 
 ```
 rules trig
