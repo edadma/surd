@@ -97,12 +97,27 @@ because a test standing alone as a statement would do nothing:
 
 A name used without being declared is an error, so a typo in an expression never becomes a symbol.
 
-### `in` has one meaning
+### `in` declares and tests
 
-`in` always means membership: declaring (`x in Real`), constraining a parameter
-(`def f(n in Integer)`) or a pattern (`?n in Integer`), and testing (`if n in Prime`). Drawing
-elements is `<-`. **`is` relates a domain to a structure**, as in `Rational is Field`, and is not used for
-elements: `x is Real` is an error that suggests `in`. The colon is left for map entries and named arguments: `simplify(e, cost: leaves)`.
+`in` states or tests membership: it declares a symbol (`x in Real`) and asks a question
+(`if n in Prime`). A question that cannot be decided is a fault.
+
+### `:` selects (decided)
+
+In a parameter or a pattern, `:` names the set that a definition or case is *for*:
+
+```
+def sin(a: MachineReal) = MachineReal.sin(a)
+```
+
+It is not a test made after the function is called. It is part of choosing which definition is called at all
+(section 11), so an argument outside the set means another definition is looked for, not that this one failed.
+
+`is` relates a domain to a structure, as in `Rational is Field`, and is not used for elements: `x is Real` is an
+error that suggests `in`. Drawing elements is `<-`.
+
+A colon also labels an argument in a call, `simplify(e, cost: leaves)`, and an entry in a map. The three never
+meet: a definition has `=` after its brackets.
 
 ### Equality has four spellings
 
@@ -231,7 +246,7 @@ general test cannot be computed, so the set can supply its own:
 
 ```
 set Even = { 2k | k in Integer }
-  contains(n in Integer) = n mod 2 == 0
+  contains(n: Integer) = n mod 2 == 0
 ```
 
 Finite sets, and sets that say how, can also be drawn from: `n <- Natural`.
@@ -256,7 +271,7 @@ user's domain has the same standing as a built-in one. Calling a domain makes an
 
 ```
 domain Dual(R is CommutativeRing) is CommutativeRing
-  rep (re in R, eps in R)
+  rep (re: R, eps: R)
 
   zero  = Self(0, 0)
   one   = Self(1, 0)
@@ -367,9 +382,9 @@ val e = p.at(x)
 A `hom` is a function between domains that preserves their operations:
 
 ```
-hom reduce(n in Integer) -> Mod(7) = Mod(7)(n)
+hom reduce(n: Integer) -> Mod(7) = Mod(7)(n)
 
-hom det(m in Matrix(Real, 2, 2)) -> Real preserves * =
+hom det(m: Matrix(Real, 2, 2)) -> Real preserves * =
   m(0, 0) * m(1, 1) - m(0, 1) * m(1, 0)
 ```
 
@@ -403,7 +418,7 @@ Each has its own functions, reached by its name, and a function that has a machi
 definition of its own:
 
 ```
-def sin(a in MachineReal) = MachineReal.sin(a)
+def sin(a: MachineReal) = MachineReal.sin(a)
 ```
 
 Choosing by set does the rest: `sin(1)` stays `sin(1)`, and `sin(1.0)` is computed.
@@ -422,7 +437,7 @@ Choosing by set does the rest: `sin(1)` stays `sin(1)`, and `sin(1.0)` is comput
 match e
   ?a + 0                 -> a
   ?a * ?a                -> a^2
-  ?b ^ (?n in Integer)   -> power(b, n)
+  ?b ^ (?n: Integer)   -> power(b, n)
 ```
 
 In a pattern `?a` binds, and a plain name means what it means outside, so `sin(pi)` matches only
@@ -468,7 +483,7 @@ symbolic sin(Real) -> Interval(-1, 1)
   sin(pi)     => 0
   sin(-?a)    => -sin(a)
 
-def sin(a in MachineReal) = MachineReal.sin(a)
+def sin(a: MachineReal) = MachineReal.sin(a)
 ```
 
 When no clause applies, the call itself is the value. The result set feeds deciding, so
@@ -488,12 +503,12 @@ does not matter.
 
 ```
 symbolic abs(Real) -> NonNegativeReal
-  abs(?a in NonNegativeReal) => a
-  abs(?a in Negative)        => -a
+  abs(?a: NonNegativeReal) => a
+  abs(?a: Negative)        => -a
 ```
 
 This is one idea for three things. A constant stands for a set of one element, a pattern for the set
-of expressions with its shape, and `in` names a set directly. With several arguments, one definition
+of expressions with its shape, and `:` names a set directly. With several arguments, one definition
 is smaller than another when no argument's set is larger and at least one is smaller.
 
 | Case | What happens |
@@ -582,7 +597,7 @@ A library that adds a function adds its `derivative` clause and leaves `diff` al
 ### Greatest common divisor, in any Euclidean domain
 
 ```
-def gcd[R is EuclideanDomain](a in R, b in R) =
+def gcd[R is EuclideanDomain](a: R, b: R) =
   var u = a
   var v = b
   while v != 0
@@ -611,7 +626,7 @@ check(D)
 For an unknown in `Real`:
 
 ```
-def solve(eq in Equation, x in Symbol) =
+def solve(eq: Equation, x: Symbol) =
   match coefficients(eq.left - eq.right, x)      // lowest power first
     [?c, ?b]     -> -c / b given b != 0
     [?c, ?b, ?a] ->
