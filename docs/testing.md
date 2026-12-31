@@ -38,6 +38,31 @@ A test checks everything the result says, not one sign that it is probably right
 
 Where a whole result cannot be written down, the test says why and checks the strongest property that can be.
 
+## Test values are chosen to expose a bug
+
+A test that would pass on broken code is worse than none, because it looks like cover. For each test, think of
+the likely wrong versions of the code, and choose values for which every one of them gives a different answer.
+
+| Weak | Why it passes when broken | Stronger |
+|---|---|---|
+| `2 + 2`, `2 * 2`, `2^2` | adding, multiplying and raising all give 4 | `3` and `5`: 8, 15, 243 |
+| 0 or 1 as an ordinary value | they hide a missing or repeated operation | 7, -3, 5/6 |
+| `x + x` alone | the same thing on both sides hides a swap | `3*x + 5*y`, all different |
+| operands already in order | sorting could be missing | reversed, and shuffled |
+| only positive numbers | signs could be ignored | mixed signs, negative first |
+| only whole numbers | fractions could be cut off or left unreduced | `5/6 + 3/10` is `17/15` |
+| only small numbers | overflow never happens | just inside and just past 64 bits |
+| one or two elements | the middle is never touched | at least three, all different |
+| a result equal to an input | doing nothing would pass | a result unlike every input |
+| "it is refused" | it may be refused for another reason | which error, and that its nearest valid neighbour is accepted |
+
+- **Test both sides of every condition.** Beside each case where a rule applies, put the nearest case where it
+  must not.
+- **Ordinary values first, then the special ones.** 0, 1 and empty have tests of their own as edge cases; they do
+  not stand in for the general case.
+- **Points for comparing two expressions are chosen so that different expressions differ:** fractions and
+  negatives with unrelated numerators and denominators, several of them, not 0, 1 or 2.
+
 ## Checks that do not share the code's assumptions
 
 - **An independent oracle.** Canonical expressions are compared with a plain evaluator that computes the
