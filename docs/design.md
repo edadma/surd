@@ -222,7 +222,7 @@ Finite sets, and sets that say how, can also be drawn from: `n <- Natural`.
 |---|---|---|
 | `set` | what belongs | `Positive`, `Even` |
 | `structure` | which operations exist and which laws hold | `Group`, `Ring`, `Field` |
-| `domain` | how elements are stored and computed with | `Integer`, `Polynomial(Rational)` |
+| `domain` | a set together with its operations, laws and rules, and how elements are stored | `Integer`, `Real`, `Polynomial(Rational)` |
 
 ```
 structure EuclideanDomain extends IntegralDomain
@@ -255,6 +255,42 @@ val t = P.generator
 val GaussianRational = P / (t^2 + 1)
 ```
 
+### Sets inside domains
+
+**The familiar number sets are domains, not bare sets (decided).** `Integer`, `Rational`, `Real` and
+`Complex` each come with operations, laws and rules, and can be used wherever a set can.
+
+A set carved out of a domain belongs to it. `Positive` and `Interval(0, 1)` are sets in `Real`, and
+`Even` and `Prime` are sets in `Integer`. Their elements use the domain's operations and rules, and
+facts say when a result stays in the smaller set:
+
+```
+symbol n in Natural
+
+n + 1        // in Natural, by a fact
+n - 1        // in Integer: nothing says it stays in Natural
+```
+
+So `symbol p in Positive` obeys every rule of `Real`, and any that `Positive` adds. A set may also
+carry a structure of its own: `Natural` is a semiring, though not a ring.
+
+### Rules of a domain
+
+A domain may state directed rules, which its elements always obey:
+
+```
+domain Complex is Field
+  extends Real by i
+  i^2 => -1
+
+domain Real is OrderedField
+  sqrt(?a^2) => abs(a)
+```
+
+They are part of building a value, so they must always make progress and leave one answer. `check`
+looks for rules that loop or disagree, though it cannot find every case. Identities that are a matter
+of taste, such as `sin^2 + cos^2 => 1`, stay in rule sets that a program applies when it wants them.
+
 ### Laws
 
 Laws come from a fixed vocabulary: `associative`, `commutative`, `identity`, `inverse`, `idempotent`,
@@ -265,7 +301,7 @@ Laws come from a fixed vocabulary: `associative`, `commutative`, `identity`, `in
 - **Testing.** `check(Dual(Integer))` tries every declared law on random elements and reports a
   counterexample.
 
-Laws are **not** run as rewrite rules. They are the specification; the domain's code computes.
+Laws, unlike a domain's directed rules, are **not** run as rewrites. They are the specification; the domain's code computes.
 Surd trusts a declared law: `check` can refute one but not prove it.
 
 ### Moving between domains
@@ -284,8 +320,8 @@ val e = p.at(x)
 ## 9. Numbers (proposed)
 
 - `Integer` is unbounded and `Rational` is exact. `7/2` is a rational.
-- `Real` is a set, not a representation. Its elements are written as rationals, constants such as
-  `pi`, and expressions.
+- `Real` is a domain whose elements are exact: rationals, constants such as `pi`, and expressions in
+  canonical form. Equality in it cannot always be decided, so `==` may fault (section 6).
 - `Float64`, `Float32`, `Int32`, `UInt64` and the rest are domains of their own, with their own laws.
   Float addition is not declared associative, so nothing reorders it. Unsigned integers are modular
   rings, and really do satisfy the ring laws.
@@ -396,8 +432,8 @@ rules trig
   sin(?a)^2 + cos(?a)^2 => 1
   sin(2 * ?a)           => 2 * sin(a) * cos(a)
 
-rules roots
-  sqrt(?a^2) => a   when a >= 0
+rules logs
+  log(?a * ?b)          => log(a) + log(b)   when a > 0 and b > 0
 ```
 
 **A rule set is a function that generates.** `trig(e)` produces each result of rewriting `e` at its
