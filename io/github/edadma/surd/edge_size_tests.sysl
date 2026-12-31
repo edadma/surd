@@ -128,6 +128,22 @@ edge_many_content()
     assert_eq(text(times(s, sym(s, "a"), total_of(s, ys.view()))), "2*a*(" + left + ")")
     assert_eq(text(to_the(s, total_of(s, ys.view()), num(s, "2"))), "4*(" + left + ")^2")
 
+@test("edge size: substituting in a sum of many terms, and by one")
+edge_many_substituted()
+    val s = new_store()
+    val xs = many_symbols(s, MANY, NumberSet.Real)
+    val a = total_of(s, xs.view())
+    val x = sym(s, "x")
+
+    // The symbol it is for is the last, and what it becomes is like the first.
+    val got = unwrapped(s.subst(a, xs[MANY - 1], times(s, num(s, "7"), xs[0])), "substituted")
+
+    assert_eq(text(got), "8*" + many_name(0) + " + " + joined(MANY - 2, " + ", i -> many_name(i + 1)))
+    assert_eq(text(a), joined(MANY, " + ", many_name), "unchanged")
+    assert(same(unwrapped(s.subst(x, x, a), "x by it"), a), "the whole is it")
+    assert_eq(text(unwrapped(s.subst(expr(s, "3*x - 5"), x, a), "within")),
+              joined(MANY, " + ", i -> "3*" + many_name(i)) + " - 5")
+
 @test("edge size: a call of many arguments, in the order they were given")
 edge_many_arguments()
     val s = new_store()

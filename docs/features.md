@@ -212,3 +212,22 @@ the questions it does not name.
 | `new_store` grows | a store grows | a store with a limit |
 | `new_store_within` | a limit is a number of bytes; the last block | a store with a limit; a store with no room |
 | collecting between any two steps | generated cases with a collection | the same: a refusal is the same refusal |
+
+## Edge cases
+
+[`edge-cases.md`](edge-cases.md) has every case with its result and its test. By feature, in files named
+`edge_<area>_tests.sysl`:
+
+| Feature | Area | Tests |
+|---|---|---|
+| numbers past 64 bits and back, fractions, 0 | `number` | edge numbers |
+| sums: of nothing, coefficients, terms of 0 | `sum` | edge sums |
+| products: of nothing, exponents, 0 times, the number of a sum | `product` | edge products |
+| powers of 0, 1 and -1, next to whole exponents, too large | `power` | edge powers |
+| what is known, one step to each side | `facts` | edge facts |
+| the order, and that it is total | `order` | edge order |
+| brackets, signs and names | `print` | edge printing |
+| substitution of nothing, by itself, by 0 | `subst` | edge substitution |
+| any order and grouping of operands at the edge of a rule | `grouping` | edge grouping |
+| a store that is full, empty, or refuses midway | `store` | edge store |
+| time: many, deep, one at a time, and shared parts | `size` | edge size |

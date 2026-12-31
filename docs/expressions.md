@@ -42,12 +42,12 @@ integer power has the sign of the product it stands for. So `x^(-3)` is known ne
 - **Nonnegative:** known positive; zero; a symbol of `NonNegative` or `Natural`; sums and products of known
   nonnegatives; an even literal power, 0 or more, of anything real and defined.
 - **Nonzero:** known positive or negative; a symbol of `NonZero`; a product with nonzero coefficient whose
-  bases are all known nonzero; a known nonzero to a literal integer power.
+  bases are all known nonzero; a known nonzero to a known integer power.
 - **Defined:** a number or symbol; a sum, product or total function (`sin`, `cos`, `exp`) of defined parts; a
   defined base to a literal integer power of 0 or more; a known nonzero defined base to a known integer; a
   known positive defined base to any defined power. `log` is defined where its argument is known positive,
-  `sqrt` where it is known nonnegative, each with exactly one argument. Any other function is not known to be
-  defined.
+  `sqrt` where it is known nonnegative. Each of these five takes exactly one argument, and with any other number
+  it is not known to be defined. Nor is any other function; names are exact, so `Sin` is one.
 
 ## Sums
 
@@ -76,8 +76,9 @@ integer power has the sign of the product it stands for. So `x^(-3)` is known ne
    Otherwise both factors stay, so `x^2 * x^(-1)` keeps two factors.
 5. **A sum to a literal integer power, as one of several factors or to a power other than 1, has its number taken
    out.** The number is the greatest that leaves whole coefficients with no common factor, with the sign that
-   makes the first term positive. So `(2*x + 2)*(x + 1)` is `2*(x + 1)^2`, `(2*x + 2)*y` is `2*(x + 1)*y`, and
-   `(-x - y)^2` is `(x + y)^2`.
+   makes the first term positive. The constant counts as the last term, and a term of coefficient 0 does not
+   count. So `(2*x + 2)*(x + 1)` is `2*(x + 1)^2`, `(2*x + 2)*y` is `2*y*(x + 1)`, `(-x - y)^2` is `(x + y)^2`,
+   and `(0*y^(-1) - 2)*x` is `-2*x*(0*y^(-1) + 1)`.
 6. A product of nothing is its coefficient. One factor with exponent 1 and coefficient 1 is its base.
 
 ## Undefined parts
@@ -95,7 +96,7 @@ What is 0 wherever it is defined still says where that is, by the parts of it th
 
 1. `b^1` is `b`. `b^0` is `1` where `b` is known to be defined; `0^0` is `1`.
 2. A number to a literal integer power is computed. `0` to a negative literal power, a fraction too, is refused:
-   *division by zero*.
+   *division by zero*. `0` to any other power stays: `0^(1/2)`, `0^x`.
 3. A number to a fractional power stays, except that `1` to any defined power is `1`. `4^(1/2)` stays.
    **The whole part of the exponent is split off** where the base is known positive and is a number, a product, or
    a sum with a number to take out, so that the fraction left is between 0 and 1: `2^(3/2)` is `2*2^(1/2)`, and
@@ -105,7 +106,8 @@ What is 0 wherever it is defined still says where that is, by the parts of it th
    and one of these holds: `n` is positive; `m` is known nonnegative; `b` is known nonzero. Otherwise it stays:
    `(x^(-1))^(-1)` is undefined at 0 and `x` is not, and `(x^(-1))^0` is not `1`.
 5. A product to a literal integer power is distributed: `(2*x*y)^3` is `8*x^3*y^3`. A sum is not.
-6. A result too large to compute is refused, never a crash.
+6. A power of a number that would take more than about 2^26 bits is refused, never a crash: *result too large*.
+   An exponent of anything but a number may be of any size.
 
 ## Order
 
@@ -119,7 +121,9 @@ in any order and any grouping give the same expression, wherever the rules above
 
 What that leaves open is settled so that the order is total:
 
+- Names go by their characters' code points, a name before one that begins with it.
 - Symbols of one name go by their set, in the order of the table of sets above.
+- "The rest" are powers and products, which go as terms do, and then numbers.
 - Of two exponents that are not both literal, the one that comes first as a term is first.
 - Where one list of factors or terms begins with the whole of the other, the longer is first; of two argument
   lists, the shorter.
@@ -133,7 +137,8 @@ What that leaves open is settled so that the order is total:
 
 ## Printing
 
-Printed text uses only `+ - * / ^`, brackets and calls, and reads back with the usual precedence.
+Printed text uses only `+ - * / ^`, brackets and calls, and reads back with the usual precedence. A name is
+printed exactly as it is, whatever is in it; keeping names to what can be read back is for whoever makes them.
 
 | Expression | Prints |
 |---|---|
