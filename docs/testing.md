@@ -3,6 +3,8 @@
 **If the unit tests pass, there are most likely no bugs.** That is the standard the suite is held to, and
 every piece of work goes through three steps to meet it.
 
+**Never test only the happy path.** A feature whose only tests show it working on good input counts as untested.
+
 ## 1. Every nameable feature has a test
 
 If a feature can be named, however small, it has a unit test of its own that fails without it.
