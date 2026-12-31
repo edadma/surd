@@ -1,0 +1,78 @@
+module io.github.edadma.surd
+@tests
+
+import sysl.buf.{Buf, buf}
+
+// Sums of nothing, of one thing, and at the limits of their coefficients.
+
+@test("edge sums: of nothing, of one thing, and of nothing but zeros")
+edge_small_sums()
+    val s = new_store()
+
+    is(total_of(s, []), "0", "0")
+
+    for t in ["0", "7", "-5/6", "x", "3*x", "x + 1", "0*x^(-1)", "f(x)"]
+        val e = expr(s, t)
+
+        is(total_of(s, [e]), t, shape(e))
+        is(total_of(s, [num(s, "0"), e, num(s, "0")]), t, shape(e))
+
+    is(total_of(s, [num(s, "0"), num(s, "0"), num(s, "0")]), "0", "0")
+
+@test("edge sums: coefficients on both sides of 64 bits")
+edge_coefficients()
+    val s = new_store()
+
+    gives(s, "9223372036854775807*x + x", "9223372036854775808*x", "[big 9223372036854775808; x^1]")
+    gives(s, "9223372036854775808*x - x", "9223372036854775807*x", "[9223372036854775807; x^1]")
+    gives(s, "-9223372036854775808*x - x", "-9223372036854775809*x", "[big -9223372036854775809; x^1]")
+    gives(s, "-9223372036854775808*x + 9223372036854775808*x", "0", "0")
+    gives(s, "(10^40 + 1)*x - 10^40*x", "x", "x")
+    gives(s, "x - 9223372036854775807 - 2", "x - 9223372036854775809", "{big -9223372036854775809; 1 x}")
+    gives(s, "x + 9223372036854775807 + 1", "x + 9223372036854775808", "{big 9223372036854775808; 1 x}")
+
+@test("edge sums: coefficients that come to 1, to -1 and to 0")
+edge_unit_coefficients()
+    val s = new_store()
+
+    gives(s, "x/3 + x/6 + x/2", "x", "x")
+    gives(s, "x/3 - x/3 - x", "-x", "[-1; x^1]")
+    gives(s, "x - x", "0", "0")
+    gives(s, "-x + x", "0", "0")
+    gives(s, "-x - x", "-2*x", "[-2; x^1]")
+    gives(s, "x/3 + x/6 - x/2", "0", "0")
+
+@test("edge sums: symbols of one name and every set are eight terms")
+edge_one_name()
+    val s = new_store()
+    val sets = [NumberSet.PositiveInteger, NumberSet.Natural, NumberSet.Integer, NumberSet.NonNegative,
+                NumberSet.Negative, NumberSet.Positive, NumberSet.NonZero, NumberSet.Real]
+    var own: Buf[Expr] = buf()
+
+    for i in 0..<sets.len do own.push(times(s, num(s, s"${i + 2}"), set_symbol(s, "x", sets[i])))
+
+    is(total_of(s, own.view()), "9*x + 8*x + 7*x + 6*x + 5*x + 4*x + 3*x + 2*x",
+       "{0; 9 x, 8 x:NonZero, 7 x:Positive, 6 x:Negative, 5 x:NonNegative, 4 x:Integer, 3 x:Natural, "
+       + "2 x:PositiveInteger}")
+
+@test("edge sums: a term of coefficient 0, and the parts another term has")
+edge_zero_terms()
+    val s = new_store()
+
+    gives(s, "1/x^2 - 1/x^2", "0*x^(-1)", "[0; x^-1]")
+    gives(s, "1/x - 1/x + 1/x^2", "x^(-2)", "[1; x^-2]")
+    gives(s, "1/x^2 - 1/x^2 + 1/x", "x^(-1)", "[1; x^-1]")
+    gives(s, "x^(1/2) - x^(1/2)", "0*x^(1/2)", "[0; x^1/2]")
+    gives(s, "log(x) - log(x)", "0*log(x)", "[0; log(x)^1]")
+    gives(s, "log(b) - log(b)", "0", "0")
+    gives(s, "sin(x) - sin(x)", "0", "0")
+    gives(s, "sin(1/x) - sin(1/x)", "0*sin(x^(-1))", "[0; sin([1; x^-1])^1]")
+    gives(s, "5 + 1/x - 1/x", "0*x^(-1) + 5", "{5; 0 [1; x^-1]}")
+    gives(s, "5 + 1/x - 1/x - 5", "0*x^(-1)", "[0; x^-1]")
+    gives(s, "0/x + 0/x", "0*x^(-1)", "[0; x^-1]")
+    gives(s, "0/x + 0/y + 1/y", "0*x^(-1) + y^(-1)", "{0; 0 [1; x^-1], 1 [1; y^-1]}")
+    gives(s, "x + 0/y", "x + 0*y^(-1)", "{0; 1 x, 0 [1; y^-1]}")
+    gives(s, "x + 0/y - x", "0*y^(-1)", "[0; y^-1]")
+
+    // What is undefined only inside a call is not what `x^(-1)` says.
+    gives(s, "1/x - 1/x + sin(1/x)", "sin(x^(-1)) + 0*x^(-1)", "{0; 1 sin([1; x^-1]), 0 [1; x^-1]}")

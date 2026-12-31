@@ -52,7 +52,7 @@ impl Store
 
             at = end
 
-        if combined then self.settle(total, next) else self.finish_product(total, next)
+        if combined then self.settle(total, next) else self.finish_product(total, sorted)
     end settle
 
     // The product of factors in order that do not combine. A number alone with a sum multiplies through.
