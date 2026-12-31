@@ -472,6 +472,16 @@ its clauses, and a rule set offers every rule that applies.
 
 ## 12. Rules and strategies (proposed)
 
+A rule has one of three homes:
+
+| Home | For | Applied | Example |
+|---|---|---|---|
+| a domain | what is always true there and always simpler | whenever a value is built | `i^2 => -1` in `Complex` |
+| a symbolic function | that function's own values | whenever it is called | `sin(0) => 0` |
+| a rule set | what is true, but a matter of choice | only when a program asks | `sin(?a)^2 + cos(?a)^2 => 1` |
+
+This section is about the third.
+
 ```
 rules trig
   sin(?a)^2 + cos(?a)^2 => 1
@@ -639,7 +649,8 @@ basic equation solver and the well-known functions, and little else.
 | `given`, equations, quoting | `assuming` |
 | `sqrt`, `abs`, `exp`, `log`, `sin`, `cos`, `tan`, `pi` | inverse and hyperbolic functions |
 | `expand`, `simplify`, `diff`; `solve` for linear and quadratic equations | `factor`, higher degrees, systems, `integrate` |
-| a prompt to type at | defining domains and structures, `hom` |
+| `Integer`, `Rational`, `Real` and `Complex`, their rules written in Surd | new domains and structures, `hom` |
+| a prompt to type at | |
 
 **`simplify`, `diff` and `solve` are written in Surd.** That is the test of the design: where one of them is
 awkward to write, the language is what changes.
