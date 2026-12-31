@@ -63,6 +63,22 @@ the likely wrong versions of the code, and choose values for which every one of 
 - **Points for comparing two expressions are chosen so that different expressions differ:** fractions and
   negatives with unrelated numerators and denominators, several of them, not 0, 1 or 2.
 
+## Negative tests wherever possible
+
+Every feature is tested for what it must *not* do as well as for what it does. There are four kinds, and each
+feature gets every kind that makes sense for it:
+
+- **Refused:** bad input gives the exact error. `0^(-3)` is *division by zero*.
+- **Does not apply:** a rule leaves alone what it does not cover. `x^2 * x^(-1)` keeps both factors when `x` is
+  only known to be real.
+- **Not known:** a question that cannot be answered says so, and never says yes. `x - y` is not known to be
+  positive when `x` and `y` both are.
+- **Not the same:** different things stay different. `x` in `Real` is not `x` in `Positive`, and `x - y` is not
+  `y - x`.
+
+After a refusal, what was there before is unchanged and still works. `features.md` lists the negative tests of each
+feature in a column of their own; an empty one gives the reason.
+
 ## Checks that do not share the code's assumptions
 
 - **An independent oracle.** Canonical expressions are compared with a plain evaluator that computes the
