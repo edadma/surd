@@ -488,6 +488,18 @@ Simplifying is a search over forms with a chosen measure. Nothing about it is bu
   by the machine, the matcher and the printer, so they should live in one heap under one collector.
 - **Start from FunL's machine design.** One control stack holds choice points and marks, a trail
   undoes bindings, and there is no host recursion. It already runs generators, relations and Prolog.
+- **Only what a Surd program can hold goes on the collected heap.**
+
+  | Where | What |
+  |---|---|
+  | inline, no allocation | small integers, floats, atoms, booleans |
+  | collected (`gc`) | expressions, lists, closures, frames, logic variables, domains and their elements |
+  | counted (`&T`) or owned (`Buf`) | syntax trees, compiled code, symbol tables, modules, the machine's stacks and trail |
+
+  A collected object may own counted storage, as a closure holds its code and a big integer its
+  digits. The other direction needs care: a collected value held by counted storage, such as a
+  constant in compiled code or a cell of the machine's stack, must be reported to the collector as a
+  root.
 - **Code that cannot fail or generate must not pay for backtracking.** Tight loops in `gcd` or
   polynomial multiplication are where a library in the language succeeds or does not.
 - **Declared domains are the route to speed.** `a in R` is checked at the call. Once `R` is known to
