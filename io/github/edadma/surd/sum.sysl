@@ -40,18 +40,27 @@ impl Store
     // other term has. There is none where nothing is left for it to say.
     private settle_zeros(*self, terms: []const Term) -> Result[Buf[Term], Error]
         var out: Buf[Term] = buf()
+        var gone: Buf[Expr] = buf()
+        var left: Buf[Expr] = buf()
+
+        for t in terms
+            if is_int(t.coef, 0) then gone.push(t.body)
+            else
+                out.push(t)
+                left.push(t.body)
+
         var zeros: Buf[Factor] = buf()
         var held: Buf[Factor] = buf()
 
-        for t in terms
-            if is_int(t.coef, 0) then undefined_parts(t.body, &zeros)
-            else
-                out.push(t)
-                undefined_parts(t.body, &held)
+        undefined_parts(&gone, &zeros)
 
-        val left = settled_parts(zeros.view(), held.view())
+        if zeros.is_empty() then return Ok(out)
 
-        if !left.is_empty() then out.push(Term(Number.Int(0), self.box_product(Number.Int(1), left)?))
+        undefined_parts(&left, &held)
+
+        val parts = settled_parts(zeros, held)
+
+        if !parts.is_empty() then out.push(Term(Number.Int(0), self.box_product(Number.Int(1), parts)?))
 
         slices.sort_by(out.view_mut(), (a, b) -> order(a.body, b.body) < 0)
         Ok(out)

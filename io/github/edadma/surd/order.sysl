@@ -2,6 +2,7 @@ module io.github.edadma.surd
 
 import sh.sysl.dal.Number
 import sysl.buf.{Buf, buf}
+import sysl.container.{Set, set}
 import sysl.raw.ptr_cast
 
 // One total order over all expressions, which fixes how terms and factors are stored and printed.
@@ -26,9 +27,9 @@ same(a: Expr, b: Expr) -> bool = order(a, b) == 0
 // The order of terms: higher degree first, then by their factors, and numbers last. An expression that
 // is not a product is compared as the product of itself.
 order(a: Expr, b: Expr) -> int
-    if identical(a, b) then return 0
-
-    run(Exprs(a, b))
+    (a, b) match
+        (Sym(p), Sym(q)) -> compare_symbols(p, q)
+        _ -> if identical(a, b) then 0 else run(Exprs(a, b))
 
 // The order of factors: by base, and of one base the higher exponent first.
 private[surd] order_factors(a: Factor, b: Factor) -> int
@@ -37,9 +38,9 @@ private[surd] order_factors(a: Factor, b: Factor) -> int
     if c != 0 then c else run(Exponents(a.exp, b.exp))
 
 private[surd] order_bases(a: Expr, b: Expr) -> int
-    if identical(a, b) then return 0
-
-    run(Bases(a, b))
+    (a, b) match
+        (Sym(p), Sym(q)) -> compare_symbols(p, q)
+        _ -> if identical(a, b) then 0 else run(Bases(a, b))
 
 // Whether two expressions are one number, or one object. False does not mean they differ in structure.
 private[surd] identical(a: Expr, b: Expr) -> bool = (a, b) match
@@ -51,20 +52,40 @@ private[surd] identical(a: Expr, b: Expr) -> bool = (a, b) match
     (Call(p), Call(q)) -> p == q
     _ -> false
 
+// How many steps a comparison takes before it remembers what it has compared. Most take a few.
+private const REMEMBERS_AFTER: int = 256
+
+// Does the steps until one of them decides.
+//
+// **Two parts that come up again have tied.** What two parts are made of is all compared before anything
+// that waits below them, so an answer in it would have ended the comparison. A long comparison remembers
+// the pairs it has met, and so parts that are shared many times over are compared once and not once for
+// each way to them.
 private run(first: Step) -> int
     var work: Buf[Step] = buf()
+    var met: Set[(usize, usize)] = set()
+    var steps = 0
 
     work.push(first)
 
     loop
+        if steps < REMEMBERS_AFTER then steps += 1
+
         val c = work.pop() match
             None -> return 0
             Some(Verdict(c)) -> c
-            Some(Exprs(a, b)) -> if identical(a, b) then 0 else step_exprs(a, b, &work)
+            Some(Exprs(a, b)) ->
+                if identical(a, b) then 0
+                elif steps == REMEMBERS_AFTER && tied_before(a, b, &met) then 0
+                else step_exprs(a, b, &work)
             Some(Bases(a, b)) -> if identical(a, b) then 0 else step_bases(a, b, &work)
             Some(Exponents(a, b)) -> step_exponents(a, b, &work)
 
         if c != 0 then return c
+
+// Whether these two have been compared already. If not, they are about to be.
+private tied_before(a: Expr, b: Expr, met: *Set[(usize, usize)]) -> bool =
+    address(a) != 0 && address(b) != 0 && !met.add((address(a), address(b)))
 
 private compare_sizes(a: usize, b: usize) -> int = if a < b then -1 elif a > b then 1 else 0
 
@@ -105,10 +126,7 @@ private rank(e: Expr) -> int = e match
 
 private step_bases(a: Expr, b: Expr, work: *Buf[Step]) -> int
     (a, b) match
-        (Sym(p), Sym(q)) ->
-            val c = compare_names(p.name, q.name)
-
-            if c != 0 then c else int(p.set) - int(q.set)
+        (Sym(p), Sym(q)) -> compare_symbols(p, q)
         (Call(p), Call(q)) ->
             val shared = if p.args.len() < q.args.len() then p.args.len() else q.args.len()
 
@@ -145,6 +163,14 @@ private step_exponents(a: Expr, b: Expr, work: *Buf[Step]) -> int
         _ ->
             work.push(Exprs(a, b))
             0
+
+// By name, and those of one name by set.
+private compare_symbols(p: *SymObj, q: *SymObj) -> int
+    if p == q then return 0
+
+    val c = compare_names(p.name, q.name)
+
+    if c != 0 then c else int(p.set) - int(q.set)
 
 private compare_names(a: string, b: string) -> int = if a < b then -1 elif b < a then 1 else 0
 

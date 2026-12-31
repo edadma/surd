@@ -75,3 +75,12 @@ struct CallObj
     facts: Facts
     name: string
     args: Buf[Expr]
+
+// Where the object of an expression is, which tells objects apart. A small integer has none, and answers 0.
+private[surd] address(e: Expr) -> usize = e match
+    Int(_) -> 0
+    Num(p) -> usize(p)
+    Sym(p) -> usize(p)
+    Sum(p) -> usize(p)
+    Prod(p) -> usize(p)
+    Call(p) -> usize(p)

@@ -70,9 +70,9 @@ impl Store
         var work: Buf[Expr] = buf()
 
         for f in factors do undefined_factor(f, &parts, &work)
-        for e in work do undefined_parts(e, &parts)
 
-        self.box_product(Number.Int(0), settled_parts(parts.view(), []))
+        undefined_parts(&work, &parts)
+        self.box_product(Number.Int(0), settled_parts(parts, buf()))
 
     // Adds the factors of `e` to `factors`, and answers the coefficient times that of `e`. A sum gives its
     // content to the coefficient.

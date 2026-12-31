@@ -98,11 +98,3 @@ private parts_of(e: Expr) -> Buf[Expr]
         _ -> ()
 
     out
-
-private address(e: Expr) -> usize = e match
-    Int(_) -> 0
-    Num(p) -> usize(p)
-    Sym(p) -> usize(p)
-    Sum(p) -> usize(p)
-    Prod(p) -> usize(p)
-    Call(p) -> usize(p)

@@ -1,0 +1,277 @@
+module io.github.edadma.surd
+@tests
+
+import sysl.buf.{Buf, buf}
+
+// Many, and deep. Every result is compared whole, against text put together here from the count alone.
+//
+// These are also what keeps the time in bounds: each is written so that work growing with the square of the
+// size, or with the number of paths through shared parts, does not end in the time a suite may take.
+
+private const MANY: usize = 20000
+
+private const DEEP: usize = 20000
+
+private int_of(s: &Store, i: usize) -> Expr = num(s, s"$i")
+
+@test("edge size: many different terms, given in order, reversed and shuffled")
+edge_many_terms()
+    val s = new_store()
+    val xs = many_symbols(s, MANY, NumberSet.Real)
+    val want = joined(MANY, " + ", many_name)
+    val a = total_of(s, xs.view())
+
+    assert_eq(text(a), want)
+    assert_eq(shape(a), "{0; " + joined(MANY, ", ", i -> "1 " + many_name(i)) + "}")
+
+    for ys in [reversed(xs.view()), shuffled(xs.view())]
+        val b = total_of(s, ys.view())
+
+        assert_eq(text(b), want)
+        assert(same(a, b), "the same sum")
+
+    // And with each taken away again, in another order.
+    val less = unwrapped(s.negate(total_of(s, shuffled(xs.view()).view())), "negated")
+
+    is(plus(s, a, less), "0", "0")
+
+@test("edge size: many different factors, given in order, reversed and shuffled")
+edge_many_factors()
+    val s = new_store()
+    val xs = many_symbols(s, MANY, NumberSet.NonZero)
+    val want = joined(MANY, "*", many_name)
+    val a = product_of(s, xs.view())
+
+    assert_eq(text(a), want)
+
+    for ys in [reversed(xs.view()), shuffled(xs.view())]
+        val b = product_of(s, ys.view())
+
+        assert_eq(text(b), want)
+        assert(same(a, b), "the same product")
+
+    is(unwrapped(s.divide(a, product_of(s, shuffled(xs.view()).view())), "divided"), "1", "1")
+    assert_eq(text(to_the(s, a, num(s, "-3"))), joined(MANY, "*", i -> many_name(i) + "^(-3)"))
+
+@test("edge size: one symbol many times, at once and one at a time")
+edge_many_alike()
+    val s = new_store()
+    val x = sym(s, "x")
+    var xs: Buf[Expr] = buf()
+    var total = num(s, "0")
+    var product = num(s, "1")
+
+    for _ in 0..<MANY
+        xs.push(x)
+        total = plus(s, x, total)
+        product = times(s, x, product)
+
+    is(total_of(s, xs.view()), "20000*x", "[20000; x^1]")
+    is(product_of(s, xs.view()), "x^20000", "[1; x^20000]")
+    is(total, "20000*x", "[20000; x^1]")
+    is(product, "x^20000", "[1; x^20000]")
+
+@test("edge size: many terms and factors one at a time are those at once")
+edge_one_at_a_time()
+    val s = new_store()
+    val n: usize = 1000
+    val xs = shuffled(many_symbols(s, n, NumberSet.Real).view())
+    var total = num(s, "0")
+    var product = num(s, "1")
+
+    for x in xs
+        total = plus(s, total, x)
+        product = times(s, product, x)
+
+    assert_eq(text(total), joined(n, " + ", many_name))
+    assert_eq(text(product), joined(n, "*", many_name))
+    assert(same(total, total_of(s, xs.view())), "the same sum")
+    assert(same(product, product_of(s, xs.view())), "the same product")
+
+@test("edge size: many terms that come to 0 and may be undefined")
+edge_many_undefined()
+    val s = new_store()
+    val xs = many_symbols(s, MANY, NumberSet.Real)
+    var ys: Buf[Expr] = buf()
+
+    for x in xs do ys.push(to_the(s, x, num(s, "-1")))
+
+    val sum = total_of(s, ys.view())
+    val nothing = unwrapped(s.subtract(sum, sum), "a difference")
+
+    assert_eq(text(nothing), "0*" + joined(MANY, "*", i -> many_name(i) + "^(-1)"))
+    assert(same(times(s, num(s, "0"), sum), nothing), "0 times the sum")
+
+    // Every part has a term that has it already.
+    val both = plus(s, nothing, sum)
+
+    assert(same(both, sum), "every part goes")
+
+    // All but one of them have.
+    val rest = unwrapped(s.subtract(sum, ys[0]), "all but one")
+
+    assert_eq(text(plus(s, nothing, rest)),
+              "0*" + many_name(0) + "^(-1) + " + joined(MANY - 1, " + ", i -> many_name(i + 1) + "^(-1)"))
+
+@test("edge size: the number of a sum of many terms")
+edge_many_content()
+    val s = new_store()
+    val n: usize = 5000
+    val xs = many_symbols(s, n, NumberSet.Real)
+    var ys: Buf[Expr] = buf()
+
+    // 6 and 10 in turn: 2 comes out, and only both together say so.
+    for i in 0..<n do ys.push(times(s, int_of(s, if i % 2 == 0 then 6 else 10), xs[i]))
+
+    val left = joined(n, " + ", i -> (if i % 2 == 0 then "3*" else "5*") + many_name(i))
+
+    assert_eq(text(times(s, sym(s, "a"), total_of(s, ys.view()))), "2*a*(" + left + ")")
+    assert_eq(text(to_the(s, total_of(s, ys.view()), num(s, "2"))), "4*(" + left + ")^2")
+
+@test("edge size: a call of many arguments, in the order they were given")
+edge_many_arguments()
+    val s = new_store()
+    val xs = shuffled(many_symbols(s, MANY, NumberSet.Real).view())
+    val e = call_of(s, "f", xs.view())
+
+    assert_eq(text(e), "f(" + joined(MANY, ", ", i -> many_name((i * 7919 + 13) % MANY)) + ")")
+    assert(same(e, call_of(s, "f", xs.view())), "the same call")
+
+    // The last argument alone is different, and then missing.
+    var ys: Buf[Expr] = buf()
+
+    ys.extend(xs.view())
+    ys[MANY - 1] = sym(s, "x")
+    assert(!same(e, call_of(s, "f", ys.view())), "another last argument")
+    assert(!same(e, call_of(s, "f", xs.view()[0..<MANY - 1])), "one fewer")
+
+private nested(s: &Store, f: string, inside: Expr, depth: usize) -> Expr
+    var e = inside
+
+    for _ in 0..<depth do e = call_of(s, f, [e])
+
+    e
+
+private nested_text(f: string, inside: string, depth: usize) -> string =
+    joined(depth, "", i -> f + "(") + inside + joined(depth, "", i -> ")")
+
+@test("edge size: calls nested deep are printed, compared, kept and substituted into")
+edge_deep_calls()
+    val s = new_store()
+    val x = sym(s, "x")
+    val e = s.keep(nested(s, "sin", x, DEEP))
+    val want = nested_text("sin", "x", DEEP)
+
+    assert_eq(text(e), want)
+    assert(known_defined(e), "it is defined, all the way down")
+    assert(!known_defined(nested(s, "sin", expr(s, "1/x"), DEEP)), "it is not, for something at the bottom")
+    assert(same(e, nested(s, "sin", sym(s, "x"), DEEP)), "one built again")
+    assert(!same(e, nested(s, "sin", x, DEEP + 1)), "one level deeper")
+    assert(!same(e, nested(s, "sin", sym(s, "y"), DEEP)), "another at the bottom")
+    assert_eq(order(e, nested(s, "sin", sym(s, "y"), DEEP)) < 0, true, "x at the bottom before y")
+
+    val z = unwrapped(s.subst(e, x, sym(s, "z")), "substituted")
+
+    assert_eq(text(z), nested_text("sin", "z", DEEP))
+    assert_eq(text(e), want, "unchanged")
+    is(unwrapped(s.subtract(e, nested(s, "sin", x, DEEP)), "a difference"), "0", "0")
+    s.collect()
+    assert_eq(s.objects(), DEEP + 1)
+    assert_eq(text(e), want, "after a collection")
+
+@test("edge size: powers in the exponents of powers, deep")
+edge_deep_powers()
+    val s = new_store()
+    val x = sym(s, "x")
+    var a = x
+    var b = sym(s, "x")
+    var c = sym(s, "y")
+
+    for _ in 0..<DEEP
+        a = to_the(s, x, a)
+        b = to_the(s, x, b)
+        c = to_the(s, x, c)
+
+    assert_eq(text(a), joined(DEEP - 1, "", i -> "x^(") + "x^x" + joined(DEEP - 1, "", i -> ")"))
+    assert(same(a, b), "one built again")
+    assert(!same(a, c), "another at the top")
+    assert(same(unwrapped(s.subst(c, sym(s, "y"), x), "substituted"), a), "y by x at the top")
+
+@test("edge size: sums within products within sums, deep")
+edge_deep_sums()
+    val s = new_store()
+    val x = sym(s, "x")
+    val one = num(s, "1")
+    var a = x
+    var b = x
+
+    // `x*(x*( ... ) + 1) + 1`.
+    for _ in 0..<DEEP
+        a = plus(s, times(s, x, a), one)
+        b = plus(s, one, times(s, b, x))
+
+    // The innermost is `x*x`, which is a power and not a product of two.
+    assert_eq(text(a), joined(DEEP - 1, "", i -> "x*(") + "x^2 + 1" + joined(DEEP - 1, "", i -> ") + 1"))
+    assert(same(a, b), "the same from the other side")
+    is(unwrapped(s.subtract(a, b), "a difference"), "0", "0")
+
+@test("edge size: a power of a sum of powers doubled sixty times")
+edge_powers_doubled()
+    val s = new_store()
+    var a = expr(s, "x + 1")
+    var b = sym(s, "x")
+
+    for _ in 0..<60
+        a = to_the(s, a, num(s, "2"))
+        b = times(s, b, b)
+
+    is(a, "(x + 1)^1152921504606846976", "[1; {1; 1 x}^1152921504606846976]")
+    is(b, "x^1152921504606846976", "[1; x^1152921504606846976]")
+
+// `f(e, e)` of `f(e, e)` and so on: few objects, and 2^60 ways to the bottom.
+private doubled(s: &Store, inside: Expr) -> Expr
+    var e = inside
+
+    for _ in 0..<60 do e = call_of(s, "f", [e, e])
+
+    e
+
+// It cannot be printed, being that long; what it is made of is told by comparing.
+@test("edge size: parts shared many times over are looked at once")
+edge_shared()
+    val s = new_store()
+    val a = doubled(s, sym(s, "x"))
+    val b = doubled(s, sym(s, "x"))
+    val c = doubled(s, sym(s, "y"))
+
+    assert(same(a, b), "one built again")
+    assert(!same(a, c), "another at the bottom")
+    assert(order(a, c) < 0 && order(c, a) > 0, "x at the bottom before y")
+    assert(!same(a, call_of(s, "f", [b, c])), "another in the second argument only")
+    assert(same(unwrapped(s.subtract(a, b), "a difference"), times(s, num(s, "0"), a)), "0 times it, f being unknown")
+    assert(same(unwrapped(s.subst(c, sym(s, "y"), sym(s, "x")), "substituted"), a), "y by x at the bottom")
+    s.keep(a)
+    s.collect()
+    assert_eq(s.objects(), 61usize)
+
+@test("edge size: undefined parts shared many times over are found once")
+edge_shared_undefined()
+    val s = new_store()
+    val zero = num(s, "0")
+    var a = expr(s, "1/x")
+    var b = expr(s, "1/x + 1/y")
+
+    for i in 0..<60
+        val one = int_of(s, i + 1)
+        val two = int_of(s, i + 2)
+
+        a = plus(s, to_the(s, plus(s, a, one), num(s, "2")), to_the(s, plus(s, a, two), num(s, "2")))
+        b = to_the(s, sym(s, "b"), plus(s, plus(s, b, one), to_the(s, plus(s, b, two), num(s, "3"))))
+
+    is(times(s, zero, a), "0*x^(-1)", "[0; x^-1]")
+    is(unwrapped(s.subtract(a, a), "a difference"), "0*x^(-1)", "[0; x^-1]")
+    is(times(s, zero, b), "0*x^(-1)*y^(-1)", "[0; x^-1, y^-1]")
+
+    // `z` is added to a term of coefficient 0, and what the other terms have is looked for.
+    is(plus(s, times(s, zero, expr(s, "1/x")), unwrapped(s.subtract(plus(s, a, sym(s, "z")), a), "z")),
+       "z + 0*x^(-1)", "{0; 1 z, 0 [1; x^-1]}")

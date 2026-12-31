@@ -41,20 +41,20 @@ many_symbols(s: &Store, n: usize, set: NumberSet) -> Buf[Expr]
 
     out
 
-reversed(xs: &Buf[Expr]) -> Buf[Expr]
+reversed(xs: []const Expr) -> Buf[Expr]
     var out: Buf[Expr] = buf()
 
-    for i in 0..<xs.len() do out.push(xs[xs.len() - 1 - i])
+    for i in 0..<xs.len do out.push(xs[xs.len - 1 - i])
 
     out
 
 // The same ones in an order that has no long run in it. The number of them is not a multiple of 7919.
-shuffled(xs: &Buf[Expr]) -> Buf[Expr]
+shuffled(xs: []const Expr) -> Buf[Expr]
     var out: Buf[Expr] = buf()
 
-    assert(xs.len() % 7919 != 0, "a number of them that 7919 does not divide")
+    assert(xs.len % 7919 != 0, "a number of them that 7919 does not divide")
 
-    for i in 0..<xs.len() do out.push(xs[(i * 7919 + 13) % xs.len()])
+    for i in 0..<xs.len do out.push(xs[(i * 7919 + 13) % xs.len])
 
     out
 
