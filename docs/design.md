@@ -223,7 +223,7 @@ different, still equal, form.
 | false | fails, without evaluating `e`, so a search moves on |
 | undecided | is a conditional value, with `e` evaluated assuming `c` |
 
-- **Arithmetic and symbolic functions carry conditions along (decided).** `(e given c) + 1` is
+- **Arithmetic and functions with a signature carry conditions along (decided).** `(e given c) + 1` is
   `(e + 1) given c`, and combining two conditional values joins their conditions with `and`.
 - **Substitution decides again.** Substituting `a = 0` into a value given `a != 0` fails; it never
   divides by zero.
@@ -504,10 +504,23 @@ arithmetic:
 - **Rules are indexed by their rarest symbol**, so a trigonometric rule is never tried on a sum with
   no `sin` or `cos`.
 
-## 11. Symbolic functions (proposed)
+## 11. Functions (decided, apart from details)
+
+There is one keyword, `def`, and two ways to use it.
+
+**With a body,** a function computes its answer:
 
 ```
-symbolic sin(Real) -> Interval(-1, 1)
+def f(a) = a^2 + 1
+```
+
+It works on symbols when its body does: `f(x)` is `x^2 + 1`. One that tests `a > 0` faults on a symbol that does
+not decide it.
+
+**With a signature and a list of cases,** it says where the function exists, and what is known about it there:
+
+```
+def sin(Real) -> Interval(-1, 1)
   sin(0)      = 0
   sin(pi / 2) = 1
   sin(pi)     = 0
@@ -515,17 +528,28 @@ symbolic sin(Real) -> Interval(-1, 1)
   sin(a: MachineReal) = MachineReal.sin(a)
 ```
 
-A function's rules sit together, the machine version among them. `Real` in the first line is where `sin` may stay
-unevaluated; a rule may name another set, as the last one does.
+- **Inside the signature's set, a call that no case covers is itself the value.** `sin(1)` stays `sin(1)`,
+  because `sin` has a value there even though no case names it.
+- **Outside it, a call that no case covers is a fault.** `sin("a")` is an error. A case may cover something
+  outside, as the last one does.
+- **The result set feeds deciding,** so `sin(x) <= 1` holds for every real `x`.
+- **The list may be empty.** `def g(Real) -> Real` declares a function about which nothing else is known, as in a
+  differential equation.
 
-When no clause applies, the call itself is the value. The result set feeds deciding, so
-`sin(x) <= 1` holds for every real `x`.
+The same form serves functions that are computed:
 
-These clauses run on every call, so they should be few and always make progress. Identities that
-are a matter of choice belong in rules.
+```
+def factorial(Natural) -> Natural
+  factorial(0) = 1
+  factorial(n: PositiveInteger) = n * factorial(n - 1)
+```
 
-An ordinary `def` works on symbols when its body does: `def f(a) = a^2 + 1` applied to `x` gives
-`x^2 + 1`. One that tests `a > 0` faults, and its author can offer a symbolic version.
+`factorial(5)` is `120`, `factorial(k)` stays as written for `k in Natural`, and `factorial(-3)` is a fault.
+
+The cost is that a forgotten case shows up as a call left unevaluated, and not as an error.
+
+Cases run on every call, so they should always make progress. Identities that are a matter of choice belong in
+rule sets.
 
 ### Choosing a definition (decided)
 
@@ -534,7 +558,7 @@ smallest sets that contain the arguments.** The order in which definitions are w
 does not matter.
 
 ```
-symbolic abs(Real) -> NonNegativeReal
+def abs(Real) -> NonNegativeReal
   abs(a: NonNegativeReal) = a
   abs(a: Negative)        = -a
 ```
@@ -545,11 +569,11 @@ is smaller than another when no argument's set is larger and at least one is sma
 
 | Case | What happens |
 |---|---|
-| no definition contains the arguments | a symbolic function stays as written; a `def` faults |
+| no definition contains the arguments | the call stays as written inside a signature's set, and otherwise faults |
 | two apply and neither is smaller | a fault, cured by defining the function on the intersection, `Even & Prime` |
 | two modules define it on the same sets | an error when both are loaded |
 | it is not known which set is smaller | treated as neither; a `fact A subset B` settles it |
-| membership is undecided for a definition that might be the one to choose | a symbolic function stays as written; a `def` faults |
+| membership is undecided for a definition that might be the one to choose | the same |
 
 The last case never falls back to a more general definition, which could give a wrong answer.
 
@@ -557,7 +581,7 @@ Selection looks first at the domains of the arguments, which is cheap and can be
 call site. Sets given by a predicate, such as `Prime`, are tested only when a definition for those
 domains names one.
 
-This governs `def` and `symbolic`. The cases of a `match` are tried in order, a relation tries all of
+This governs every `def`. The cases of a `match` are tried in order, a relation tries all of
 its clauses, and a rule set offers every rule that applies.
 
 ## 12. Rules and strategies (proposed)
@@ -568,7 +592,7 @@ A rule has one of four homes, from the most general to the most particular:
 |---|---|---|---|
 | a structure | what is always true, and always simpler, in every domain of that kind | whenever a value of such a domain is built | `inv(inv(?a)) = a` in `Group` |
 | a domain | what is always true there and always simpler | whenever a value is built | `i^2 = -1` in `Complex` |
-| a symbolic function | that function's own values | whenever it is called | `sin(0) = 0` |
+| a function | that function's own values | whenever it is called | `sin(0) = 0` |
 | a rule set | what is true, but a matter of choice | only when a program asks | `sin(?a)^2 + cos(?a)^2 => 1` |
 
 **`=` defines and `=>` rewrites (decided).** The first three homes say what is so, and use `=`, as `def` does. A
@@ -621,7 +645,7 @@ def diff(e, x) =
     ?u ^ ?n when independent(n, x)    -> n * u^(n - 1) * diff(u, x)
     ?f(?u)                            -> derivative(f)(u) * diff(u, x)
 
-symbolic derivative(Function) -> Function
+def derivative(Function) -> Function
   derivative(sin) = cos
   derivative(cos) = a -> -sin(a)
   derivative(exp) = exp
@@ -737,7 +761,7 @@ basic equation solver and the well-known functions, and little else.
 |---|---|
 | exact numbers, `MachineInt`, `MachineReal`, `approx` | machine numbers of a stated size |
 | symbols in the familiar number sets, and deciding | sets defined by the program, new facts |
-| `def`, `symbolic`, `if`, `match`, lists, function values | modules, packages |
+| `def` in both forms, `if`, `match`, lists, function values | modules, packages |
 | several results: `\|`, `<-`, `every`, `limit` | relations, `free`, unification |
 | patterns, rule sets, strategies | rules added by other modules |
 | `given`, equations, quoting | `assuming` |
