@@ -78,6 +78,9 @@ is filled is a fault.
 A symbol always has a set, and that decides which laws apply. With `A, B in Matrix(Real, 3, 3)`,
 `A*B` and `B*A` are different expressions without anything further being said.
 
+Ordinary functions are defined with `def` (decided); `f(x) = x^2` alone on a line is an equation, so it is an
+error that suggests `def`.
+
 ### Declaring a symbol (decided)
 
 ```
@@ -444,10 +447,10 @@ that suggests `val a: Real = 0.1` or `exact(a)`.
 no algebraic rule is ever applied to them: regrouping a machine sum can change its value.
 
 Each has its own functions, reached by its name, and a function that has a machine version says so in a
-definition of its own:
+rule of its own:
 
 ```
-def sin(a: MachineReal) = MachineReal.sin(a)
+sin(?a: MachineReal) => MachineReal.sin(a)
 ```
 
 Choosing by set does the rest: `sin(1)` stays `sin(1)`, and `sin(1.0)` is computed.
@@ -509,9 +512,11 @@ symbolic sin(Real) -> Interval(-1, 1)
   sin(pi / 2) => 1
   sin(pi)     => 0
   sin(-?a)    => -sin(a)
-
-def sin(a: MachineReal) = MachineReal.sin(a)
+  sin(?a: MachineReal) => MachineReal.sin(a)
 ```
+
+A function's rules sit together, the machine version among them. `Real` in the first line is where `sin` may stay
+unevaluated; a rule may name another set, as the last one does.
 
 When no clause applies, the call itself is the value. The result set feeds deciding, so
 `sin(x) <= 1` holds for every real `x`.
