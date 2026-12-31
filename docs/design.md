@@ -67,24 +67,42 @@ not.
 | Written | What it is | How it gets a value |
 |---|---|---|
 | `val n = 5`, `var n = 5` | an ordinary variable | when defined; a `var` changes with `:=` |
-| `symbol x in Real` | a mathematical object | never; `subst(e, x, 3)` makes a new expression |
+| `x in Real`, as a statement | a symbol: a mathematical object | never; `subst(e, x, 3)` makes a new expression |
 | `free y` | an unknown the program is looking for | by unification, undone on backtracking |
 | `?u` | a hole in a pattern | by matching, within one rule or case |
 
-`symbol` and `free` are the pair to keep apart. A symbol stands for *some* element of its set and
+Symbols and `free` variables are the pair to keep apart. A symbol stands for *some* element of its set and
 stays itself. A free variable is a blank that search fills in, and using one in arithmetic before it
 is filled is a fault.
 
-A symbol always has a set, and that decides which laws apply. With `symbol A, B in Matrix(Real, 3, 3)`,
+A symbol always has a set, and that decides which laws apply. With `A, B in Matrix(Real, 3, 3)`,
 `A*B` and `B*A` are different expressions without anything further being said.
 
-An undeclared name is an error, so a typo never becomes a symbol.
+### Declaring a symbol (decided)
+
+```
+x in Real
+a, b, c in Integer
+```
+
+As a statement, `x in Real` declares `x` as a symbol. Anywhere else it is a test. The two do not collide,
+because a test standing alone as a statement would do nothing:
+
+| Where | `x` is new | `x` is already defined |
+|---|---|---|
+| a statement | declares the symbol | an error: *x is already defined* |
+| the last line of a block, giving its value | an error: nothing could use the symbol | a test |
+| inside an expression, such as after `if` | an error: *x is not defined* | a test |
+| a line of a relation's body | a test of a logic variable | a test |
+
+A name used without being declared is an error, so a typo in an expression never becomes a symbol.
 
 ### `in` has one meaning
 
-`in` always means membership: declaring (`symbol x in Real`), constraining a parameter
+`in` always means membership: declaring (`x in Real`), constraining a parameter
 (`def f(n in Integer)`) or a pattern (`?n in Integer`), and testing (`if n in Prime`). Drawing
-elements is `<-`. The colon is left for map entries and named arguments: `simplify(e, cost: leaves)`.
+elements is `<-`. **`is` relates a domain to a structure**, as in `Rational is Field`, and is not used for
+elements: `x is Real` is an error that suggests `in`. The colon is left for map entries and named arguments: `simplify(e, cost: leaves)`.
 
 ### Equality has four spellings
 
@@ -101,7 +119,7 @@ An equation standing alone as a statement is a compile error suggesting `:=` or 
 ## 5. Expressions (proposed)
 
 ```
-symbol x in Real
+x in Real
 
 val e = sin(x^2) + 3x
 write(e)              // sin(x^2) + 3x
@@ -135,8 +153,8 @@ than `/`, so `1/2x` is `1/(2x)`. `nx` is one name, and `f(x)` is always a call.
 **A comparison that cannot obviously be decided is a fault.** It is neither false nor a guess.
 
 ```
-symbol n in PositiveInteger
-symbol x in Real
+n in PositiveInteger
+x in Real
 
 if n > 0 then ...            // holds
 if n + 1 > 0 then ...        // holds
@@ -267,13 +285,13 @@ A set carved out of a domain belongs to it. `Positive` and `Interval(0, 1)` are 
 facts say when a result stays in the smaller set:
 
 ```
-symbol n in Natural
+n in Natural
 
 n + 1        // in Natural, by a fact
 n - 1        // in Integer: nothing says it stays in Natural
 ```
 
-So `symbol p in Positive` obeys every rule of `Real`, and any that `Positive` adds. A set may also
+So `p in Positive` obeys every rule of `Real`, and any that `Positive` adds. A set may also
 carry a structure of its own: `Natural` is a semiring, though not a ring.
 
 ### Rules of a domain
@@ -620,7 +638,7 @@ A sensible order, each step usable by itself:
 | The library can never be large enough | aim at new mathematics, not at coverage |
 | Conditions pile up on answers | drop known and repeated ones first; a condition simplifier if that is not enough |
 | Undecided faults become tiresome | good facts for common sets; messages naming the missing one |
-| Too many concepts to learn | `symbol` and `def` alone must suffice for a first hour |
+| Too many concepts to learn | declaring symbols and `def` alone must suffice for a first hour |
 | Axiom's fate: powerful, unloved | the five programs, judged on how they read |
 
 ## 17. Open questions
