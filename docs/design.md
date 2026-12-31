@@ -317,6 +317,31 @@ val p = P.from(x^2 - 1, x)
 val e = p.at(x)
 ```
 
+### Maps that respect operations (proposed)
+
+A `hom` is a function between domains that preserves their operations:
+
+```
+hom reduce(n in Integer) -> Mod(7) = Mod(7)(n)
+
+hom det(m in Matrix(Real, 2, 2)) -> Real preserves * =
+  m(0, 0) * m(1, 1) - m(0, 1) * m(1, 0)
+```
+
+- **It preserves every operation of the structures both domains have,** unless `preserves` names
+  fewer. `reduce` preserves `+`, `*`, `0` and `1`; a determinant preserves only `*`.
+- **The claim is trusted and can be tested.** `check(reduce)` tries random elements and reports a
+  counterexample, as it does for laws.
+- **It is an ordinary function otherwise:** passed, stored, and composed with `f >> g`, which
+  preserves what both do.
+- **It can be lifted.** With `P = Polynomial(Integer)`, `P.lift(reduce)` maps polynomials over `Integer` to polynomials over
+  `Mod(7)`, coefficient by coefficient.
+- **It is applied only where written.** An `embed` is a `hom` that loses nothing and that mixed
+  arithmetic may apply by itself.
+
+Algorithms that work modulo several primes and combine the answers, as fast polynomial `gcd` does,
+are written with these.
+
 ## 9. Numbers (proposed)
 
 - `Integer` is unbounded and `Rational` is exact. `7/2` is a rational.
@@ -604,6 +629,9 @@ A sensible order, each step usable by itself:
    them, elements may not.
 3. **Are types checked before running?** *Suggested:* dynamically at first, with the annotations
    designed so that a static checker can be added.
+
+4. **Maps that change the operation.** `exp` turns `+` into `*`. *Suggested:* allow
+   `preserves + as *`, once something needs it.
 
 ## 18. Related systems
 
