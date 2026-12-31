@@ -600,6 +600,9 @@ Simplifying is a search over forms with a chosen measure. Nothing about it is bu
 - **Surd is written in sysl (decided),** all of it: front end, machine and the core's data. The
   machine copies dynamic values constantly, so it needs them held inline; and expressions are shared
   by the machine, the matcher and the printer, so they should live in one heap under one collector.
+- **The parser is built on the `sysl-lang/parsing` package (decided),** as FunL's is: its cursor, layout
+  for indentation, operator precedence and error reports. Parsing machinery that is not about Surd in
+  particular goes into that package, not here.
 - **Start from FunL's machine design.** One control stack holds choice points and marks, a trail
   undoes bindings, and there is no host recursion. It already runs generators, relations and Prolog.
 - **Only what a Surd program can hold goes on the collected heap.**
