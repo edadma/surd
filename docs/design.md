@@ -118,8 +118,8 @@ that the expression's domain declares are used, so a matrix product keeps its or
 
 Canonical form never expands, factors, or applies an identity: `(x + 1)^2` stays as written.
 
-It also never assumes what is not known. `x/x` becomes `1` only if `x` is known to be nonzero. In a
-field of rational functions the generator `t` is not an unknown number, and there `t/t` is `1`.
+It also never assumes what is not known. `x/x` becomes `1` only if `x` is known to be nonzero;
+otherwise it stays as written, and `cancel(x/x)` gives `1 given x != 0` (section 6). In a field of rational functions the generator `t` is not an unknown number, and there `t/t` is `1`.
 
 **Quoting holds an expression as written.** `'(1 + 1)`, `'(diff(x^2, x))` and `'(x > 0)` are
 expressions that have not been evaluated; `eval` evaluates one. A quote is how an inequality becomes
@@ -174,6 +174,29 @@ stays undecided, though true, until a library supplies something that knows it.
 Facts are trusted. Adding a correct one can turn a fault into an answer and never reverses an
 answer. It *can* let a `when` guard succeed where it was skipped, so a rewritten result may take a
 different, still equal, form.
+
+### Conditional values
+
+**`e given c` is a value that holds only when `c` does.** The condition is decided first:
+
+| `c` is | `e given c` |
+|---|---|
+| true | is `e` |
+| false | fails, without evaluating `e`, so a search moves on |
+| undecided | is a conditional value, with `e` evaluated assuming `c` |
+
+- **Arithmetic and symbolic functions carry conditions along (decided).** `(e given c) + 1` is
+  `(e + 1) given c`, and combining two conditional values joins their conditions with `and`.
+- **Substitution decides again.** Substituting `a = 0` into a value given `a != 0` fails; it never
+  divides by zero.
+- **Tests stay strict.** Testing a conditional value whose condition is not known to hold is a fault.
+- **It can be taken apart** with `r.value` and `r.condition`.
+
+`assuming c` opens a block in which `c` is a known fact, so tests that depend on it can be decided
+there.
+
+Joined conditions drop duplicates and anything already known. They are not otherwise simplified, so
+long ones are possible; see the risks.
 
 ## 7. Sets (proposed)
 
@@ -417,20 +440,24 @@ check(D)
 
 ### Solving quadratics
 
+For an unknown in `Real`:
+
 ```
 def solve(eq in Equation, x in Symbol) =
   match coefficients(eq.left - eq.right, x)      // lowest power first
-    [?b, ?a]     -> -b / a
+    [?c, ?b]     -> -c / b given b != 0
     [?c, ?b, ?a] ->
       val d = b^2 - 4 * a * c
-      (-b + sqrt(d)) / 2a | (-b - sqrt(d)) / 2a
+      (-b + sqrt(d)) / 2a given a != 0 and d >= 0
+        | (-b - sqrt(d)) / 2a given a != 0 and d >= 0
+        | -c / b given a == 0 and b != 0
 
 every r <- [solve(x^2 = 4, x)] do write(r)       // 2, then -2
 ```
 
-The two roots are simply two results. This program also exposes a gap: for
-`a*x^2 + b*x + c = 0` with symbols, the answer holds only if `a` is nonzero, and nothing here says so
-(open question 1).
+The roots are simply several results. With numbers every condition is decided and the impossible
+cases fail. With symbolic coefficients all three cases come back, each saying when it holds. An
+equation true for every `x` has no roots to list, and `solve` does not yet say so.
 
 ### Simplification
 
@@ -483,25 +510,20 @@ A sensible order, each step usable by itself:
 | Rule sets loop or disagree | rules are a tool, not the engine; limits, traces, warnings |
 | Matching is slow | the no-search tier, indexing, small patterns |
 | The library can never be large enough | aim at new mathematics, not at coverage |
+| Conditions pile up on answers | drop known and repeated ones first; a condition simplifier if that is not enough |
 | Undecided faults become tiresome | good facts for common sets; messages naming the missing one |
 | Too many concepts to learn | `symbol` and `def` alone must suffice for a first hour |
 | Axiom's fate: powerful, unloved | the five programs, judged on how they read |
 
 ## 17. Open questions
 
-1. **Answers with conditions.** How does `solve` say "if `a` is nonzero"? *Suggested:* a value
-   `e given c`, where `c` is a quoted condition, discharged when it becomes decidable.
-2. **Local assumptions.** *Suggested:* a block `assuming x > 0`, adding a fact for its extent, so
-   `if` can be decided inside it.
-3. **How strict is `x/x`?** *Suggested:* strict, as in section 5, with `cancel(e)` for the usual
-   behaviour. It is correct, and may annoy people used to other systems.
-4. **Two libraries extending one symbolic function.** Which clause wins? *Suggested:* clauses that
+1. **Two libraries extending one symbolic function.** Which clause wins? *Suggested:* clauses that
    overlap across modules are an error unless one is more specific.
-5. **Branches of `sqrt`, `log` and powers.** *Suggested:* on `Real`, `sqrt` of a negative is a fault;
+2. **Branches of `sqrt`, `log` and powers.** *Suggested:* on `Real`, `sqrt` of a negative is a fault;
    complex versions belong to `Complex` with principal values.
-6. **Symbolic sizes,** as in `Matrix(Real, n, n)` with `n` a symbol. *Suggested:* expressions may use
+3. **Symbolic sizes,** as in `Matrix(Real, n, n)` with `n` a symbol. *Suggested:* expressions may use
    them, elements may not.
-7. **Are types checked before running?** *Suggested:* dynamically at first, with the annotations
+4. **Are types checked before running?** *Suggested:* dynamically at first, with the annotations
    designed so that a static checker can be added.
 
 ## 18. Related systems
