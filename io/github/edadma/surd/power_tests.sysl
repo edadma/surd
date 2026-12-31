@@ -7,7 +7,7 @@ module io.github.edadma.surd
 first_power()
     val s = new_store()
 
-    for t in ["-5/6", "x", "3*x - 7", "4*(x + 1)*y", "f(x, y)", "0*x^(-1)", "2^(1/2)", "log(x)^0"]
+    for t in ["-5/6", "x", "3*x - 7", "4*x - 6*y", "4*(x + 1)*y", "f(x, y)", "0*x^(-1)", "2^(1/2)", "log(x)^0"]
         val e = expr(s, t)
 
         assert_eq(shape(unwrapped(s.power(e, num(s, "1")), t)), shape(e))
@@ -185,6 +185,8 @@ does_not_distribute()
 
     gives(s, "(x + y)^3", "(x + y)^3", "[1; {0; 1 x, 1 y}^3]")
     gives(s, "(3*x*y)^n", "(3*x*y)^n", "[1; [3; x^1, y^1]^n]")
+    gives(s, "(3*b^x)^(1/2)", "(3*b^x)^(1/2)", "[1; [3; b^x]^1/2]")
+    gives(s, "(b^x*c^y)^z", "(b^x*c^y)^z", "[1; [1; b^x, c^y]^z]")
     gives(s, "(3*b*c)^(1/2)", "(3*b*c)^(1/2)", "[1; [3; b^1, c^1]^1/2]")
 
 @test("power 6: a result too large to compute is refused")

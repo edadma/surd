@@ -196,7 +196,7 @@ the questions it does not name.
 
 | Feature | Positive | Negative |
 |---|---|---|
-| each row of the table, in every grouping | any grouping: ten tests | different operands do not come to the same |
+| each row of the table, in every grouping | any grouping: nine tests | different operands do not come to the same |
 | generated sums and products | generated sums; generated products | the values are compared, so a rule that merged too much fails |
 
 ## The store
@@ -210,5 +210,5 @@ the questions it does not name.
 | `mark` and `release_to` | mark is the height | something kept twice |
 | building never collects | building never collects | collect frees |
 | `new_store` grows | a store grows | a store with a limit |
-| `new_store_within` | a limit is a number of bytes | a store with a limit; a store with no room |
+| `new_store_within` | a limit is a number of bytes; the last block | a store with a limit; a store with no room |
 | collecting between any two steps | generated cases with a collection | the same: a refusal is the same refusal |

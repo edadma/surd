@@ -176,6 +176,15 @@ limits()
         assert(n * 24 <= limit, s"$n symbols in $limit bytes")
         assert(n * 160 >= limit, s"only $n symbols in $limit bytes")
 
+@test("the last block is only as big as the limit leaves room for")
+last_block()
+    // The first block is 65536 bytes, and the limit has room for about half as much again.
+    val first = fill(new_store_within(65536))
+    val both = fill(new_store_within(100000))
+
+    assert(both > first, s"$both symbols, and $first in the first block alone")
+    assert(both * 65536 <= (first + 1) * 100000, s"$both symbols, and $first in the first block alone")
+
 @test("a store with no room refuses all but small integers")
 no_room()
     val s = new_store_within(0)
