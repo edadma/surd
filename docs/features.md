@@ -1,3 +1,214 @@
 # Features and their tests
 
-Every nameable feature, beside the tests that cover it. See [`testing.md`](testing.md).
+Every nameable feature, beside the tests that cover it. See [`testing.md`](testing.md). A test is given by the
+start of its name, and is in the file named over the table, unless another is named.
+
+Every test that uses `gives` also compares the value of what was written with that of what was built at ten
+points, some of which make a denominator 0, and reads the printed text back. Every test that uses `refuses`
+also checks that what was built before is unchanged and that building goes on.
+
+## Numbers, symbols, calls and refusals
+
+`number_tests.sysl`
+
+| Feature | Positive | Negative |
+|---|---|---|
+| number: smallest kind | number: an exact number is kept in its smallest kind | the same: just past 64 bits is a large integer |
+| number: a float is refused | number: a float is refused | the same: `5/2` as a fraction is accepted |
+| `number_of` | number_of is the number an expression is | the same: nothing for any other kind |
+| symbol: a name and a set | symbol: a name and a set | order: different things are not the same; order of symbols |
+| call | call: a name and its arguments | call: nothing is computed |
+| each error's message | errors: what each says | every `refuses`, which compares the message |
+| the number tower's errors | errors: which each of the number tower's becomes | the same: three that differ |
+
+## What is known
+
+`facts_tests.sysl`. Each case names every question that is answered "known", so each is a negative test of all
+the questions it does not name.
+
+| Feature | Positive | Negative |
+|---|---|---|
+| each of the eight sets | the sets | the same |
+| numbers | numbers: everything is known | the same: signs, 0 and fractions |
+| integer: sum | integer: a sum | the same: a fractional constant, a fractional coefficient, a real term |
+| integer: product | integer: a product | the same: a fractional coefficient, a real factor |
+| integer: power | integer: an integer to a literal | the same: negative, symbolic and fractional exponents |
+| positive: sum | positive: a sum | the same: a difference, a real, a nonzero and a negative term |
+| positive: product | positive: a product | the same: `b*x`, `b*a`, `b*e` |
+| positive: real power | positive: a positive base | the same: an undefined exponent, and bases not positive |
+| positive: even power | positive: an even literal power | the same: odd powers, and a base that may be 0 |
+| negative: sum | negative: a sum | the same: no part known negative, and mixed signs |
+| negative: odd power | negative: an odd literal power | the same: a symbolic exponent, a real base |
+| nonnegative: sums and products | nonnegative: sums and products | the same: turned signs |
+| nonnegative: a nonpositive part | nonnegative: a nonpositive part | the same: one part turned |
+| nonnegative: even power | nonnegative: an even literal power | the same: odd, undefined and negative ones |
+| nonzero: product | nonzero: a product | the same: a real factor, a sum, a fractional power |
+| defined: sums and products | defined: sums and products | the same: one undefined part |
+| defined: power to 0 or more | defined: a base to a literal | the same: a negative power, an undefined base |
+| defined: nonzero to an integer | defined: a nonzero base | the same: a real base, a real exponent |
+| defined: positive to anything defined | defined: a positive base | the same: undefined exponent, negative base, base 0 |
+| defined: `sin`, `cos`, `exp` | defined: sin, cos and exp | the same: undefined argument, two arguments, none |
+| defined: `log` | defined: log | the same: each set that may be 0 or less, two arguments, none |
+| defined: `sqrt` | defined: sqrt | the same: real, negative, two arguments |
+| defined: other functions | none: nothing is known of them | defined: no other function |
+| only where defined | every answer but defined: `1 + 0*x` | the same: `1 + 0*x^(-1)` |
+
+## Sums
+
+`sum_tests.sysl`
+
+| Feature | Positive | Negative |
+|---|---|---|
+| 1: flattening | sum 1: a sum inside a sum | sum 1: a sum that is a factor or a base is not |
+| 1: a number times a sum | sum 1: a number times a sum | sum 1: a sum that is a factor or a base is not |
+| 2: constants fold | sum 2: constants fold | the same: both sides of 64 bits |
+| 2: like terms collect | sum 2: like terms collect | sum 2: terms that are not alike |
+| 3: a term of 0 goes | sum 3: a term that comes to 0 goes | sum 3: a term that comes to 0 stays |
+| 3: only undefined parts stay | sum 3: only the parts | sum 3: a term that comes to 0 goes |
+| 3: a part another term has goes | sum 3: a part goes | the same: a part only another variable has |
+| 3: the parts left are one term | sum 3: what is left of several | sum 3: a part goes, where only one is left |
+| 4: a sum of nothing | sum 4: a sum of nothing | sum 4: a sum of one term |
+| 4: a sum of one term | sum 4: a sum of one term | the same: `x + 3` stays a sum |
+| 5: adding 0 | sum 5: adding 0 changes nothing | the same: adding `1/9` does not leave it alone |
+| `sum`, `add` | sum adds everything | the same: a part of the list gives a different sum |
+| `subtract` | subtract is a + (-1)*b | the same: `b - a` |
+
+## Products
+
+`product_tests.sysl`
+
+| Feature | Positive | Negative |
+|---|---|---|
+| 1: flattening, coefficients multiply | product 1: a product inside | product 1: a sum is not flattened |
+| 2: a number through a sum alone | product 2: a number multiplies; product 2: a sum left alone | product 2: nothing else |
+| 2: not for 0 | product 3: a sum leaves the undefined parts | product 2: a number multiplies |
+| 3: 0 removes what is defined | product 3: a coefficient of 0 removes | product 3: a coefficient of 0 keeps |
+| 4: like signs add | product 4: literal integer exponents | product 4: exponents of unlike sign |
+| 4: nonzero base | product 4: any literal integer exponents | product 4: exponents that are not literal |
+| 4: positive base | product 4: any exponents add | product 4: exponents that are not literal |
+| 4: one base only | product 4: literal integer exponents | product 4: different bases never combine |
+| 4: until nothing combines | product 4: what combining gives | product 4: exponents of unlike sign |
+| 5: the number taken out of a factor | product 5: a sum among several factors | product 5: a sum alone |
+| 5: fractions | product 5: a fraction is taken out | product 5: a sum alone |
+| 5: the sign | product 5: the sign taken out | the same: a first coefficient of 0 does not decide it |
+| 5: out of a power | product 5: a sum to a power | product 5: a sum alone, or to any other power |
+| 6: a product of nothing | product 6: a product of nothing | product 6: one factor |
+| 6: one factor | product 6: one factor | the same: `5*x` and `x^5` stay products |
+| `product`, `multiply` | product multiplies everything | the same: a part of the list gives a different product |
+| `negate` | negate is (-1)*a | the same: of a negative |
+| `divide` | divide is a * b^(-1) | the same: `b / a`, and division by zero |
+
+## Undefined parts
+
+`product_tests.sysl`
+
+| Feature | Positive | Negative |
+|---|---|---|
+| none of what is defined | product 3: a coefficient of 0 removes | product 3: a coefficient of 0 keeps |
+| of a sum or product, those of all | product 3: a sum leaves | the same: a defined term leaves none |
+| of a power to 0 or more, its base's | product 3: a part is kept once | product 3: a coefficient of 0 removes |
+| of a negative power, the power to -1 | product 3: a part is kept once | product 3: a coefficient of 0 removes |
+| of a positive base, its exponent's | product 3: a positive base | the same: a negative and a nonnegative base |
+| any other power, and a call | product 3: a coefficient of 0 keeps | product 3: a coefficient of 0 removes |
+| each once | product 3: a part is kept once | product 3: a sum leaves, two that differ |
+
+## Powers
+
+`power_tests.sysl`
+
+| Feature | Positive | Negative |
+|---|---|---|
+| 1: `b^1` | power 1 | the same: `x^2` is not `x` |
+| 2: `b^0` | power 2: b^0 is 1 | power 2: b^0 stays |
+| 2: `0^0` | power 2: 0^0 is 1 | power 2: 0 to a negative power |
+| 2: numbers computed | power 2: a number to a literal | power 3: a number to a fractional power stays |
+| 2: 0 to a negative power | power 2: 0 to a negative power | the same: a positive fraction, `x` and `-b` are not refused |
+| 3: a fractional power stays | power 3: a number to a fractional power | power 3: 1 to any defined power |
+| 3: 1 to any defined power | power 3: 1 to any defined power | the same: an undefined exponent |
+| 3: whole part, number | power 3: the whole part of a number's | the same: `2^(2/3)`; power 3: no whole part |
+| 3: whole part, of a sum's constant | power 3: the whole part of a sum's | the same: `1/2`, and `5/2*x` |
+| 3: whole part, product | power 3: the whole part is split off a positive product | power 3: no whole part |
+| 3: whole part, sum | power 3: the whole part is split off a positive sum | power 3: no whole part |
+| 4: positive `b` | power 4: where b is positive | power 4: a power of a power stays |
+| 4: positive `n` | power 4: for an integer m and a positive | power 4: a power of a power stays |
+| 4: nonnegative `m` | power 4: for a nonnegative integer m | power 4: a power of a power stays |
+| 4: nonzero `b` | power 4: for an integer m, a literal n | power 4: a power of a power stays |
+| 5: a product distributes | power 5: a product | power 5: a sum is not distributed |
+| 6: too large | power 6: a result too large | power 6: a large power of 1 |
+
+## Order and equality
+
+`order_tests.sysl`. Every pair of each list is compared both ways, so each is its own negative test.
+
+| Feature | Positive | Negative |
+|---|---|---|
+| terms by degree, the constant last | order of terms: the higher | the same |
+| what counts in a degree | order of terms: degree counts | the same: a symbolic exponent, a call, a sum |
+| terms by factors | order of terms: of one degree | the same |
+| the longer list first | order of terms: the longer list | the same |
+| the smaller coefficient | order of terms: then the smaller | the same: a later symbol with a smaller one is later |
+| numbers by size | order of terms: two numbers | the same |
+| factors by kind | order of factors: symbols | the same |
+| the higher exponent | order of factors: of one base | the same: a later base with a higher one is later |
+| exponents not literal | order of factors: of exponents | the same: a literal one is later |
+| sets of one name | order of symbols | the same |
+| calls | order of calls | the same |
+| sums | order of sums | the same |
+| `same` | the same whichever way | different things are not the same |
+
+## Printing
+
+`print_tests.sysl`. Every text is compared whole, and read back.
+
+| Feature | Positive | Negative |
+|---|---|---|
+| a sum | prints a sum in order | prints a coefficient of -1: 1 is not printed |
+| a negative term | prints a negative term | prints a sum in order |
+| a coefficient of -1 or 1 | prints a coefficient of -1 | the same: 11 is printed |
+| a fraction as a coefficient | prints a fraction bare | prints a negative or fractional number in brackets |
+| a negative exponent | prints a negative exponent | prints a fractional exponent: a whole one is bare |
+| a fractional exponent | prints a fractional exponent | the same |
+| an exponent of symbols | prints a symbol or a call bare | the same: a product, a power and a sum are not |
+| a sum in brackets | prints a sum in brackets | prints a sum in order |
+| a number as a base | prints a negative or fractional number | the same: 7 is bare |
+| a power as a base | prints a power as a base | the same: a call is bare |
+| a call | prints a call | the same: no comma where there is nothing to part |
+| a number | prints numbers | none: a number always prints |
+| a coefficient of 0 | prints a coefficient of 0 | sum 3: a term that comes to 0 goes |
+
+## Substitution
+
+`subst_tests.sysl`
+
+| Feature | Positive | Negative |
+|---|---|---|
+| in every kind of place | subst replaces in every kind | subst for a symbol that is not there |
+| every occurrence | subst replaces every occurrence | subst leaves other symbols |
+| by name and set | subst finds a symbol by its name and set | subst leaves other symbols |
+| `x` in `v` is not replaced again | subst does not replace a symbol inside | the same |
+| built by every rule | subst builds by every rule | subst refuses a division by zero |
+| a coefficient of 0 | subst keeps a coefficient of 0 | the same: it goes for a nonzero symbol |
+| only a symbol | subst refuses anything but a symbol | the same: a symbol is accepted |
+
+## Any order, any grouping
+
+`grouping_tests.sysl`
+
+| Feature | Positive | Negative |
+|---|---|---|
+| each row of the table, in every grouping | any grouping: ten tests | different operands do not come to the same |
+| generated sums and products | generated sums; generated products | the values are compared, so a rule that merged too much fails |
+
+## The store
+
+`store_tests.sysl`
+
+| Feature | Positive | Negative |
+|---|---|---|
+| `objects` | objects counts | the same: a small integer is not one |
+| `keep` and `collect` | collect keeps what was kept; collect keeps the parts of each kind; keep answers | collect frees |
+| `mark` and `release_to` | mark is the height | something kept twice |
+| building never collects | building never collects | collect frees |
+| `new_store` grows | a store grows | a store with a limit |
+| `new_store_within` | a limit is a number of bytes | a store with a limit; a store with no room |
+| collecting between any two steps | generated cases with a collection | the same: a refusal is the same refusal |
