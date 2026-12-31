@@ -54,21 +54,21 @@ integer power has the sign of the product it stands for. So `x^(-3)` is known ne
 1. A sum inside a sum is flattened, and so is a number times a sum, with the number multiplied through. So
    `(x + y) - (x + y)` cancels.
 2. Constants fold. Like terms, being those equal apart from coefficient, collect.
-3. A term whose coefficient becomes 0 disappears if it is known to be defined. Otherwise it stays with
-   coefficient 0: `1/x - 1/x` is `0*x^(-1)`. Only its parts not known to be defined are kept, as in a product:
-   `y/x - y/x` is `0*x^(-1)`. It goes when another term is undefined in the same places already, having every
-   factor it has: `0*x^(-1) + y*x^(-1)` is `y*x^(-1)`.
+3. A term whose coefficient becomes 0 disappears if it is known to be defined. Otherwise its *undefined parts*
+   (below) stay with coefficient 0: `1/x - 1/x` and `y/x - y/x` are both `0*x^(-1)`. A part goes when another
+   term has it already: `0*x^(-1) + y*x^(-1)` is `y*x^(-1)`. The parts left of all such terms are one term:
+   `1/x - 1/x + 1/y - 1/y` is `0*x^(-1)*y^(-1)`.
 4. A sum of nothing is its constant. A sum of one term with constant 0 is that term.
 5. Adding 0 changes nothing.
 
 ## Products
 
 1. A product inside a product is flattened, and coefficients multiply.
-2. **A number multiplies through a sum it stands alone with; nothing else does.** `2*(x + 1)` is `2*x + 2`, while
-   `x*(x + 1)` stays.
-3. A coefficient of 0 removes every factor known to be defined. If any remain, they stay with coefficient 0. A
-   known positive base to a power not known to be defined leaves only the parts of the exponent that are not
-   known to be defined: with `b` positive, `0 * b^(1/y + 2)` is `0*y^(-1)`.
+2. **A number other than 0 multiplies through a sum it stands alone with; nothing else does.** `2*(x + 1)` is
+   `2*x + 2`, while `x*(x + 1)` stays.
+3. A coefficient of 0 removes every factor known to be defined. Of the others their *undefined parts* (below)
+   stay, with coefficient 0: with `b` positive, `0 * b^(1/y + 2)` is `0*y^(-1)`, and `0 * (1/x + 1/y)` is
+   `0*x^(-1)*y^(-1)`.
 4. Factors with the same base combine when that changes nothing about where they are defined:
    - literal integer exponents that are both positive, or both negative, add;
    - any literal integer exponents add when the base is known nonzero;
@@ -80,6 +80,17 @@ integer power has the sign of the product it stands for. So `x^(-3)` is known ne
    `(-x - y)^2` is `(x + y)^2`.
 6. A product of nothing is its coefficient. One factor with exponent 1 and coefficient 1 is its base.
 
+## Undefined parts
+
+What is 0 wherever it is defined still says where that is, by the parts of it that may be undefined, each once:
+
+- An expression known to be defined has none.
+- Those of a sum or a product are those of all its terms or factors.
+- Those of a power to 0 or a positive literal integer are those of its base.
+- A power to a negative literal integer is one part, the base to the `-1`: `0 * x^(-5)` is `0*x^(-1)`.
+- Those of any other power of a known positive base are those of the exponent.
+- Any other power, and a call, is a part itself.
+
 ## Powers
 
 1. `b^1` is `b`. `b^0` is `1` where `b` is known to be defined; `0^0` is `1`.
@@ -88,7 +99,8 @@ integer power has the sign of the product it stands for. So `x^(-3)` is known ne
 3. A number to a fractional power stays, except that `1` to any defined power is `1`. `4^(1/2)` stays.
    **The whole part of the exponent is split off** where the base is known positive and is a number, a product, or
    a sum with a number to take out, so that the fraction left is between 0 and 1: `2^(3/2)` is `2*2^(1/2)`, and
-   `2^(-1/2)` is `1/2*2^(1/2)`.
+   `2^(-1/2)` is `1/2*2^(1/2)`. Of an exponent that is a sum, it is the whole part of the constant: `2^(x + 5/2)`
+   is `4*2^(x + 1/2)`.
 4. `(b^m)^n` is `b^(m*n)` when `b` is known positive, or when `n` is a literal integer, `m` is a known integer,
    and one of these holds: `n` is positive; `m` is known nonnegative; `b` is known nonzero. Otherwise it stays:
    `(x^(-1))^(-1)` is undefined at 0 and `x` is not, and `(x^(-1))^0` is not `1`.
@@ -111,7 +123,8 @@ What that leaves open is settled so that the order is total:
 - Of two exponents that are not both literal, the one that comes first as a term is first.
 - Where one list of factors or terms begins with the whole of the other, the longer is first; of two argument
   lists, the shorter.
-- What still ties goes to the smaller coefficient, and then the smaller constant. Two numbers go by size, the
+- What still ties goes to the smaller coefficient, those of two sums being compared in turn, and then the smaller
+  constant. Two numbers go by size, the
   smaller first.
 
 ## Equality
@@ -150,3 +163,6 @@ way of grouping them is accepted. These are the cases that depend on more than o
 | `2`, `x + 1`, `x + 1` multiplied | `2*(x + 1)^2` |
 | `2^(1/3)`, `2^(2/3)`, `2^(1/2)` multiplied | `2*2^(1/2)` |
 | `0`, `b^2`, `b^(1/y)` multiplied, `b` positive | `0*y^(-1)` |
+| `0`, `b^(1/y)`, `b^(1/y)` multiplied, `b` positive | `0*y^(-1)` |
+| `0`, `1/x + 1/y`, `z`, `1/z` multiplied | `0*x^(-1)*y^(-1)*z^(-1)` |
+| `1/(x*y)`, `-1/(x*y)`, `1/x`, `z` added | `z + x^(-1) + 0*y^(-1)` |

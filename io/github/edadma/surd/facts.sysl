@@ -25,9 +25,6 @@ struct Facts
 
 private[surd] nothing_known() -> Facts = Facts(false, false, false, false, false)
 
-// The facts of the negated expression.
-private negated(f: Facts) -> Facts = Facts(f.defined, f.whole, f.at_most, f.at_least, f.nonzero)
-
 private[surd] number_facts(n: Number) -> Facts
     val s = dal.sign(n)
 

@@ -155,7 +155,13 @@ private random_cases(seed: u64, adds: bool, cases: int)
     assert(compared > tried * 6, s"only $compared points of $tried cases")
 
 @test("generated sums: any order, any grouping")
-random_sums_1() = random_cases(0x9e3779b97f4a7c15, true, 400)
+random_sums_1() = random_cases(0x9e3779b97f4a7c15, true, 1500)
+
+@test("generated sums, from another seed")
+random_sums_2() = random_cases(0x94d049bb133111eb, true, 1500)
 
 @test("generated products: any order, any grouping")
-random_products_1() = random_cases(0xbf58476d1ce4e5b9, false, 400)
+random_products_1() = random_cases(0xbf58476d1ce4e5b9, false, 1500)
+
+@test("generated products, from another seed")
+random_products_2() = random_cases(0x2545f4914f6cdd1d, false, 1500)

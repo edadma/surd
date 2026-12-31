@@ -10,17 +10,19 @@ import sysl.math.bigint as big
 // What a tree is worth at a point, by arithmetic alone.
 //
 // **Everything is strict**: a tree with any part undefined is undefined, whatever multiplies it. Values are
-// exact wherever they are rational. A root that is not is a double, compared nearly; a root of a negative
-// number is not a real, and nothing is claimed of it.
+// exact wherever they are rational. A root that is not is a double with a bound on how far off it may be; a
+// root of a negative number is not a real, and nothing is claimed of it.
 enum Value
     Undefined
     Exact(n: Number)
-    Near(x: real)
+    Near(x: real, off: real)
     Unclaimed
 
 private val tower: Policy = dal.funl()
 
 private val ZERO: Number = Number.Int(0)
+
+private const ROUNDING: real = 1.0e-15
 
 // The value of each name at one point.
 struct Point
@@ -37,8 +39,15 @@ private is_zero(n: Number) -> bool = dal.sign(n) == 0
 
 private as_real(v: Value) -> real = v match
     Exact(n) -> dal.to_real(n)
-    Near(x) -> x
+    Near(x, _) -> x
     _ -> panic("no number here")
+
+private size(x: real) -> real = if x < 0.0 then -x else x
+
+// How far a value may be from the one it stands for.
+private off_by(v: Value) -> real = v match
+    Near(_, off) -> off
+    _ -> size(as_real(v)) * ROUNDING
 
 value_of(t: &Tree, at: *Point) -> Value = *t match
     Whole(n) -> Exact(n)
@@ -69,14 +78,20 @@ value_sum(a: Value, b: Value) -> Value
 
     (a, b) match
         (Exact(m), Exact(n)) -> Exact(tower.add(m, n).unwrap())
-        _ -> Near(as_real(a) + as_real(b))
+        _ ->
+            val x = as_real(a) + as_real(b)
+
+            Near(x, off_by(a) + off_by(b) + size(x) * ROUNDING)
 
 value_product(a: Value, b: Value) -> Value
     if either(a, b) is Some(v) then return v
 
     (a, b) match
         (Exact(m), Exact(n)) -> Exact(tower.mul(m, n).unwrap())
-        _ -> Near(as_real(a) * as_real(b))
+        _ ->
+            val x = as_real(a) * as_real(b)
+
+            Near(x, size(as_real(a)) * off_by(b) + size(as_real(b)) * off_by(a) + size(x) * ROUNDING)
 
 value_power(a: Value, b: Value) -> Value
     if either(a, b) is Some(v) then return v
@@ -89,16 +104,25 @@ value_power(a: Value, b: Value) -> Value
             if is_zero(m) then return Exact(ZERO)
         _ ->
             // Whether a double is exactly 0 cannot be told.
-            if as_real(a) < 1.0e-9 && as_real(a) > -1.0e-9 then return Unclaimed
+            if size(as_real(a)) <= 1000.0 * off_by(a) then return Unclaimed
 
             if as_real(a) < 0.0
                 b match
-                    Exact(n) -> if dal.is_integer(n) then return Near(as_real(a).pow(as_real(b)))
+                    Exact(n) -> if dal.is_integer(n) then return near_power(a, b)
                     _ -> ()
 
                 return Unclaimed
 
-    Near(as_real(a).pow(as_real(b)))
+    near_power(a, b)
+
+// The error of a power is that of its base, as many times over as the exponent is large, and that of its
+// exponent, as many times over as the logarithm of the base is.
+private near_power(a: Value, b: Value) -> Value
+    val x = as_real(a).pow(as_real(b))
+    val from_base = size(as_real(b)) * off_by(a) / size(as_real(a))
+    val from_exponent = size(size(as_real(a)).ln()) * off_by(b)
+
+    Near(x, size(x) * (from_base + from_exponent + ROUNDING))
 
 // The functions stand for made-up ones that tell their arguments apart, defined just where the real ones
 // are. Any function without a meaning of its own is undefined where its first argument is above 2.
@@ -131,12 +155,7 @@ values_agree(a: Value, b: Value) -> bool = (a, b) match
     (_, Undefined) -> false
     (Exact(m), Exact(n)) -> dal.equal(m, n)
     _ ->
-        val x = as_real(a)
-        val y = as_real(b)
-        val size = (if x < 0.0 then -x else x) + (if y < 0.0 then -y else y) + 1.0e-6
-        val gap = if x < y then y - x else x - y
-
-        gap < size * 1.0e-9
+        size(as_real(a) - as_real(b)) <= 16.0 * (off_by(a) + off_by(b)) + 1.0e-300
 
 // Whether anything is claimed.
 is_claimed(v: Value) -> bool = v match
@@ -146,7 +165,7 @@ is_claimed(v: Value) -> bool = v match
 value_text(v: Value) -> string = v match
     Undefined -> "undefined"
     Exact(n) -> dal.to_string(n)
-    Near(x) -> s"about $x"
+    Near(x, _) -> s"about $x"
     Unclaimed -> "unclaimed"
 
 // The names a point has values for. Each stands for one symbol: `x`, `y` and `z` are real, `a` and `u`
