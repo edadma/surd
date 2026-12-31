@@ -356,6 +356,39 @@ are a matter of choice belong in rules.
 An ordinary `def` works on symbols when its body does: `def f(a) = a^2 + 1` applied to `x` gives
 `x^2 + 1`. One that tests `a > 0` faults, and its author can offer a symbolic version.
 
+### Choosing a definition (decided)
+
+A function may have many definitions, in any number of modules. **The one chosen is the one with the
+smallest sets that contain the arguments.** The order in which definitions are written or loaded
+does not matter.
+
+```
+symbolic abs(Real) -> NonNegativeReal
+  abs(?a in NonNegativeReal) => a
+  abs(?a in Negative)        => -a
+```
+
+This is one idea for three things. A constant stands for a set of one element, a pattern for the set
+of expressions with its shape, and `in` names a set directly. With several arguments, one definition
+is smaller than another when no argument's set is larger and at least one is smaller.
+
+| Case | What happens |
+|---|---|
+| no definition contains the arguments | a symbolic function stays as written; a `def` faults |
+| two apply and neither is smaller | a fault, cured by defining the function on the intersection, `Even & Prime` |
+| two modules define it on the same sets | an error when both are loaded |
+| it is not known which set is smaller | treated as neither; a `fact A subset B` settles it |
+| membership is undecided for a definition that might be the one to choose | a symbolic function stays as written; a `def` faults |
+
+The last case never falls back to a more general definition, which could give a wrong answer.
+
+Selection looks first at the domains of the arguments, which is cheap and can be remembered per
+call site. Sets given by a predicate, such as `Prime`, are tested only when a definition for those
+domains names one.
+
+This governs `def` and `symbolic`. The cases of a `match` are tried in order, a relation tries all of
+its clauses, and a rule set offers every rule that applies.
+
 ## 12. Rules and strategies (proposed)
 
 ```
@@ -529,13 +562,11 @@ A sensible order, each step usable by itself:
 
 ## 17. Open questions
 
-1. **Two libraries extending one symbolic function.** Which clause wins? *Suggested:* clauses that
-   overlap across modules are an error unless one is more specific.
-2. **Branches of `sqrt`, `log` and powers.** *Suggested:* on `Real`, `sqrt` of a negative is a fault;
+1. **Branches of `sqrt`, `log` and powers.** *Suggested:* on `Real`, `sqrt` of a negative is a fault;
    complex versions belong to `Complex` with principal values.
-3. **Symbolic sizes,** as in `Matrix(Real, n, n)` with `n` a symbol. *Suggested:* expressions may use
+2. **Symbolic sizes,** as in `Matrix(Real, n, n)` with `n` a symbol. *Suggested:* expressions may use
    them, elements may not.
-4. **Are types checked before running?** *Suggested:* dynamically at first, with the annotations
+3. **Are types checked before running?** *Suggested:* dynamically at first, with the annotations
    designed so that a static checker can be added.
 
 ## 18. Related systems
