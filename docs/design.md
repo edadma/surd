@@ -1,0 +1,514 @@
+# Surd: starting design
+
+Each section is marked:
+
+- **Decided**: settled; changing it needs a reason.
+- **Proposed**: a recommendation to argue with.
+- **Open**: a real question, listed at the end with a suggested answer.
+
+Syntax is provisional throughout. No program here has been run, since there is nothing to run it on.
+
+## 1. Purpose (decided)
+
+Surd is a real programming language in which mathematics is natural to write.
+
+- Symbols and expressions are values, alongside numbers, lists and functions.
+- The functions of a computer algebra system are written in Surd, not built into it.
+- People can define their own domains and write serious algorithms over them.
+
+**Your mathematics is the library.** Surd does not try to match the breadth of Mathematica, Sage or
+Axiom. It aims to be the most pleasant place to write a new algorithm, or to work in a structure the
+large systems serve badly: tropical semirings, dual numbers, Clifford algebras, p-adics, quantum
+groups.
+
+Not goals: a complete CAS, a proof assistant, or a system in which declaring axioms is enough to make
+it compute.
+
+## 2. The central ideas
+
+1. **Evaluation is ordinary.** Arguments are evaluated, then the function is called. An expression
+   such as `x + 1` is the *result* of adding 1 to a symbol, as `[x, 1]` is the result of building a
+   list. Nothing is rewritten behind the program's back.
+2. **An evaluation has three outcomes: a value, failure, or a fault.** Failure means "no" and drives
+   search. A fault means "this cannot be answered" and stops the program.
+3. **Simplification is programmed.** Axioms say what is equal, not which form is simpler.
+4. **There are two kinds of mathematical value.** An *expression* is a tree, good for people and
+   identities. A *domain element* has a compact representation, good for algorithms. Moving between
+   them is easy and explicit.
+
+## 3. Evaluation and search (proposed, proven in FunL)
+
+Every expression produces a value or fails, and may produce more values when asked again.
+
+```
+every p <- 1..1000 & prime(p) & prime(p + 2) do
+  write(p, p + 2)
+```
+
+| Form | Meaning |
+|---|---|
+| `a & b` | `b`, for each success of `a` |
+| `a \| b` | the values of `a`, then those of `b` |
+| `x <- c` | draws each element of `c` into `x`; `x` is restored on backtracking |
+| `yield e` | makes a function a generator |
+| `e limit n` | at most `n` values of `e` |
+| `every e do s` | runs `s` for every value |
+| `[e \| x <- c]` | collects values into a list |
+
+A comparison that holds produces its right operand, so `0 < k < 10` chains. A statement, or the test
+of an `if`, is *bounded*: it takes the first success and drops the alternatives, so backtracking
+never leaks out of it.
+
+Assignment with `:=` to a `var` survives backtracking. A binding made by `<-` or by unification does
+not.
+
+## 4. Names and symbols (proposed)
+
+| Written | What it is | How it gets a value |
+|---|---|---|
+| `val n = 5`, `var n = 5` | an ordinary variable | when defined; a `var` changes with `:=` |
+| `symbol x in Real` | a mathematical object | never; `subst(e, x, 3)` makes a new expression |
+| `free y` | an unknown the program is looking for | by unification, undone on backtracking |
+| `?u` | a hole in a pattern | by matching, within one rule or case |
+
+`symbol` and `free` are the pair to keep apart. A symbol stands for *some* element of its set and
+stays itself. A free variable is a blank that search fills in, and using one in arithmetic before it
+is filled is a fault.
+
+A symbol always has a set, and that decides which laws apply. With `symbol A, B in Matrix(Real, 3, 3)`,
+`A*B` and `B*A` are different expressions without anything further being said.
+
+An undeclared name is an error, so a typo never becomes a symbol.
+
+### `in` has one meaning
+
+`in` always means membership: declaring (`symbol x in Real`), constraining a parameter
+(`def f(n in Integer)`) or a pattern (`?n in Integer`), and testing (`if n in Prime`). Drawing
+elements is `<-`. The colon is left for map entries and named arguments: `simplify(e, cost: leaves)`.
+
+### Equality has four spellings
+
+| Written | Meaning |
+|---|---|
+| `x = e` after `val`, `var`, `def` | definition |
+| `x := e` | assignment |
+| `a == b` | a test: succeeds, fails, or faults if it cannot be decided |
+| `a = b` within an expression | an *equation*, a value that can be passed to `solve` |
+| `a ~ b` | unification |
+
+An equation standing alone as a statement is a compile error suggesting `:=` or `==`.
+
+## 5. Expressions (proposed)
+
+```
+symbol x in Real
+
+val e = sin(x^2) + 3x
+write(e)              // sin(x^2) + 3x
+write(3 + x + 4)      // x + 7
+write(sin(1))         // sin(1)
+write(sin(1.0))       // 0.8414709848078965
+write(subst(e, x, 0)) // 0
+```
+
+**Construction puts an expression in canonical form, by storage and not by search.** A sum is a map
+from terms to coefficients plus a constant; a commutative product is a map from bases to exponents.
+Flattening, ordering, numeric folding and collecting like terms follow from the storage. Only laws
+that the expression's domain declares are used, so a matrix product keeps its order.
+
+Canonical form never expands, factors, or applies an identity: `(x + 1)^2` stays as written.
+
+It also never assumes what is not known. `x/x` becomes `1` only if `x` is known to be nonzero. In a
+field of rational functions the generator `t` is not an unknown number, and there `t/t` is `1`.
+
+**Quoting holds an expression as written.** `'(1 + 1)`, `'(diff(x^2, x))` and `'(x > 0)` are
+expressions that have not been evaluated; `eval` evaluates one. A quote is how an inequality becomes
+a value, since a bare `x > 0` is a test.
+
+**A number touching a name or bracket multiplies it:** `2x`, `3x^2`, `2(a + b)`. This binds tighter
+than `/`, so `1/2x` is `1/(2x)`. `nx` is one name, and `f(x)` is always a call.
+
+## 6. Deciding (rule decided, mechanism proposed)
+
+**A comparison that cannot obviously be decided is a fault.** It is neither false nor a guess.
+
+```
+symbol n in PositiveInteger
+symbol x in Real
+
+if n > 0 then ...            // holds
+if n + 1 > 0 then ...        // holds
+if x > 0 then ...            // fault: cannot decide x > 0 for x in Real
+```
+
+| Context | Undecided means |
+|---|---|
+| `if`, `while`, `&`, `not`, any ordinary test | a fault |
+| a `when` guard on a rule or case | the rule does not apply |
+| `decide(x > 0)` | the value `#unknown`; otherwise `#true` or `#false` |
+
+A fault is not a failure, so `|` does not recover from one and a search never silently loses answers.
+
+### What "obviously" means
+
+Whether a program runs must not depend on how clever this version of Surd is, so the procedure is
+fixed, and it does not search:
+
+1. Turn the comparison into a membership: `a > b` asks whether `a - b` is in `Positive`; `a == b`
+   asks whether `a - b` is in `{0}`.
+2. Work out a set for the expression, from the leaves up, using the *facts* sets declare.
+3. If that set lies inside the target, the answer is yes. If it is disjoint from it, no. Otherwise
+   it is undecided.
+
+```
+set Positive = { r in Real | r > 0 }
+  fact PositiveInteger subset Positive
+  fact Positive disjoint {0}
+  fact Positive + Positive -> Positive
+  fact Positive * Positive -> Positive
+```
+
+A fact may also be a function from sets to a set, which is how intervals work. `x^2 - x + 1 > 0`
+stays undecided, though true, until a library supplies something that knows it.
+
+Facts are trusted. Adding a correct one can turn a fault into an answer and never reverses an
+answer. It *can* let a `when` guard succeed where it was skipped, so a rewritten result may take a
+different, still equal, form.
+
+## 7. Sets (proposed)
+
+```
+set Natural = { n in Integer | n >= 0 }     // by predicate
+set Even    = { 2k | k in Integer }         // by generation
+set Primary = { #red, #green, #blue }       // by listing
+```
+
+A set needs only a membership test, which may answer "undecided". For a set given by generation, the
+general test cannot be computed, so the set can supply its own:
+
+```
+set Even = { 2k | k in Integer }
+  contains(n in Integer) = n mod 2 == 0
+```
+
+Finite sets, and sets that say how, can also be drawn from: `n <- Natural`.
+
+## 8. Structures and domains (proposed)
+
+| Kind | Says | Examples |
+|---|---|---|
+| `set` | what belongs | `Positive`, `Even` |
+| `structure` | which operations exist and which laws hold | `Group`, `Ring`, `Field` |
+| `domain` | how elements are stored and computed with | `Integer`, `Polynomial(Rational)` |
+
+```
+structure EuclideanDomain extends IntegralDomain
+  a mod b
+  a div b
+  size(a) -> Natural
+```
+
+**Domains are values.** `Polynomial(R)` and `Matrix(R, m, n)` are functions returning domains, and a
+user's domain has the same standing as a built-in one. Calling a domain makes an element.
+
+```
+domain Dual(R is CommutativeRing) is CommutativeRing
+  rep (re in R, eps in R)
+
+  zero  = Self(0, 0)
+  one   = Self(1, 0)
+  a + b = Self(a.re + b.re, a.eps + b.eps)
+  -a    = Self(-a.re, -a.eps)
+  a * b = Self(a.re * b.re, a.re * b.eps + a.eps * b.re)
+
+  embed R via r -> Self(r, 0)
+```
+
+Many domains need no representation of their own, because they are quotients:
+
+```
+val P = Polynomial(Rational)
+val t = P.generator
+val GaussianRational = P / (t^2 + 1)
+```
+
+### Laws
+
+Laws come from a fixed vocabulary: `associative`, `commutative`, `identity`, `inverse`, `idempotent`,
+`annihilates`, `distributes`. They are used in three ways:
+
+- **Choosing algorithms.** `gcd` asks for a `EuclideanDomain`.
+- **Canonical form and matching.** Terms are reordered only where `+` is commutative.
+- **Testing.** `check(Dual(Integer))` tries every declared law on random elements and reports a
+  counterexample.
+
+Laws are **not** run as rewrite rules. They are the specification; the domain's code computes.
+Surd trusts a declared law: `check` can refute one but not prove it.
+
+### Moving between domains
+
+`embed` declares that one domain sits inside another. Mixed arithmetic uses the smallest declared
+domain containing both sides. Two equally small candidates are an error, never a guess, and
+embeddings that reach the same domain by two routes must agree.
+
+An expression becomes an element explicitly, and back:
+
+```
+val p = P.from(x^2 - 1, x)
+val e = p.at(x)
+```
+
+## 9. Numbers (proposed)
+
+- `Integer` is unbounded and `Rational` is exact. `7/2` is a rational.
+- `Real` is a set, not a representation. Its elements are written as rationals, constants such as
+  `pi`, and expressions.
+- `Float64`, `Float32`, `Int32`, `UInt64` and the rest are domains of their own, with their own laws.
+  Float addition is not declared associative, so nothing reorders it. Unsigned integers are modular
+  rings, and really do satisfy the ring laws.
+- An integer literal takes the domain it is used with: in `2 * y` with `y in Float64`, `2` is a float.
+- Other moves between exact and floating are explicit: `approx(e)`, `exact(f)`.
+
+## 10. Patterns, unification and relations (proposed)
+
+```
+match e
+  ?a + 0                 -> a
+  ?a * ?a                -> a^2
+  ?b ^ (?n in Integer)   -> power(b, n)
+```
+
+In a pattern `?a` binds, and a plain name means what it means outside, so `sin(pi)` matches only
+`pi`. A repeated hole must match equal things. In a `def`, a parameter that is just a name binds as
+usual.
+
+Matching follows the domain's laws: `?a + ?b` can split a sum of five terms, and in a rule each split
+is an alternative.
+
+Matching goes one way. **Unification**, `~`, fills in `free` variables on either side, and
+**relations** are definitions whose clauses are all tried:
+
+```
+def
+  append([], ys, ys)
+  append(h : t, ys, h : r) :- append(t, ys, r)
+
+free front, back
+every append(front, back, [1, 2, 3]) do write(front, back)
+```
+
+Unification compares canonical forms and does not search for rearrangements. Unification modulo
+associativity and commutativity can have an enormous number of answers, and is left to libraries.
+
+### Keeping matching affordable
+
+Matching modulo associativity and commutativity is NP-complete, so it is kept away from ordinary
+arithmetic:
+
+- **No search:** folding and collecting terms happen in storage (section 5).
+- **Search only for structured patterns** such as `sin(?a)^2 + cos(?a)^2`. Fixed parts are matched
+  first, then the parts with fewest candidates. The search grows mainly with the pattern, which is
+  small, and candidates are looked up by head.
+- **Rules are indexed by their rarest symbol**, so a trigonometric rule is never tried on a sum with
+  no `sin` or `cos`.
+
+## 11. Symbolic functions (proposed)
+
+```
+symbolic sin(Real) -> Interval(-1, 1)
+  sin(0)      => 0
+  sin(pi / 2) => 1
+  sin(pi)     => 0
+  sin(-?a)    => -sin(a)
+
+def sin(a in Float64) = native.sin(a)
+```
+
+When no clause applies, the call itself is the value. The result set feeds deciding, so
+`sin(x) <= 1` holds for every real `x`.
+
+These clauses run on every call, so they should be few and always make progress. Identities that
+are a matter of choice belong in rules.
+
+An ordinary `def` works on symbols when its body does: `def f(a) = a^2 + 1` applied to `x` gives
+`x^2 + 1`. One that tests `a > 0` faults, and its author can offer a symbolic version.
+
+## 12. Rules and strategies (proposed)
+
+```
+rules trig
+  sin(?a)^2 + cos(?a)^2 => 1
+  sin(2 * ?a)           => 2 * sin(a) * cos(a)
+
+rules roots
+  sqrt(?a^2) => a   when a >= 0
+```
+
+**A rule set is a function that generates.** `trig(e)` produces each result of rewriting `e` at its
+top, and fails if no rule applies. Strategies are therefore ordinary functions:
+
+```
+def choice(r, s)(e) = r(e) | s(e)
+def attempt(s)(e)   = (s(e) | e) limit 1
+def bottomUp(s)(e)  = s(mapParts(bottomUp(s), e))
+
+def fixpoint(s)(e) =
+  val next = s(e)
+  if same(next, e) then e else fixpoint(s)(next)
+```
+
+`attempt` matters: without it, `bottomUp(trig)` fails at the first leaf no rule matches. `same` is
+structural identity, which is always decidable, unlike `==`.
+
+Surd does not promise that a user's rules terminate or give one answer, which cannot be decided in
+general. It offers step limits, cycle detection, a trace of which rule fired where, and a warning
+when two rules disagree on an expression both match.
+
+## 13. Five programs
+
+The test of the design. Each should read better than its Axiom or Mathematica counterpart.
+
+### Differentiation
+
+```
+def diff(e, x) =
+  match e
+    x                                 -> 1
+    ?c when independent(c, x)         -> 0
+    ?u + ?v                           -> diff(u, x) + diff(v, x)
+    ?u * ?v                           -> diff(u, x) * v + u * diff(v, x)
+    ?u ^ ?n when independent(n, x)    -> n * u^(n - 1) * diff(u, x)
+    ?f(?u)                            -> derivative(f)(u) * diff(u, x)
+
+symbolic derivative(Function) -> Function
+  derivative(sin) => cos
+  derivative(cos) => a -> -sin(a)
+  derivative(exp) => exp
+```
+
+A library that adds a function adds its `derivative` clause and leaves `diff` alone.
+
+### Greatest common divisor, in any Euclidean domain
+
+```
+def gcd[R is EuclideanDomain](a in R, b in R) =
+  var u = a
+  var v = b
+  while v != 0
+    (u, v) := (v, u mod v)
+  unitNormal(u)
+
+write(gcd(84, 36))                      // 12
+write(gcd(t^2 - 1, t^2 - 3t + 2))       // t - 1
+```
+
+### A new domain
+
+With `Dual` from section 8, ordinary functions differentiate themselves:
+
+```
+def f(a) = a^3 + 2a
+
+val D = Dual(Integer)
+write(f(D(3, 1)))     // (33, 29): f(3) = 33, f'(3) = 29
+write(f(x))           // x^3 + 2x
+check(D)
+```
+
+### Solving quadratics
+
+```
+def solve(eq in Equation, x in Symbol) =
+  match coefficients(eq.left - eq.right, x)      // lowest power first
+    [?b, ?a]     -> -b / a
+    [?c, ?b, ?a] ->
+      val d = b^2 - 4 * a * c
+      (-b + sqrt(d)) / 2a | (-b - sqrt(d)) / 2a
+
+every r <- [solve(x^2 = 4, x)] do write(r)       // 2, then -2
+```
+
+The two roots are simply two results. This program also exposes a gap: for
+`a*x^2 + b*x + c = 0` with symbols, the answer holds only if `a` is nonzero, and nothing here says so
+(open question 1).
+
+### Simplification
+
+```
+def forms(e) =
+  e | expand(e) | factor(e) | fixpoint(bottomUp(attempt(trig)))(e)
+
+def simplify(e, cost = size) = least(cost, [f | f <- forms(e)])
+```
+
+Simplifying is a search over forms with a chosen measure. Nothing about it is built in.
+
+## 14. Core and library
+
+| In the language | In libraries, written in Surd |
+|---|---|
+| evaluation, generators, backtracking, faults | `diff`, `solve`, `integrate`, `limit` |
+| symbols, expressions, canonical form, quoting | `simplify`, `expand`, `factor` |
+| matching, unification, relations | strategies, rule sets, cost measures |
+| sets, facts, the deciding procedure | intervals and richer facts |
+| structures, domains, embeddings | polynomials, matrices, quotients, finite fields |
+| big integers, rationals, machine numbers | Gröbner bases, equality saturation |
+
+## 15. Implementation (proposed)
+
+- **Start from FunL's machine design.** One control stack holds choice points and marks, a trail
+  undoes bindings, and there is no host recursion. It already runs generators, relations and Prolog.
+- **Code that cannot fail or generate must not pay for backtracking.** Tight loops in `gcd` or
+  polynomial multiplication are where a library in the language succeeds or does not.
+- **Declared domains are the route to speed.** `a in R` is checked at the call. Once `R` is known to
+  be `Float64` or `Polynomial(UInt64)`, a compiler can fix the representation and call its operations
+  directly. The language must not contain anything that prevents this, though the first version can
+  look operations up at run time.
+
+A sensible order, each step usable by itself:
+
+1. Expressions, symbols, canonical form and matching, enough for `diff`.
+2. Structures and domains, enough for `gcd` and `Dual`.
+3. Sets, facts and deciding.
+4. Generators, rules and strategies, enough for `solve` and `simplify`.
+5. Relations and unification.
+
+## 16. Risks
+
+| Risk | Answer |
+|---|---|
+| Rule sets loop or disagree | rules are a tool, not the engine; limits, traces, warnings |
+| Matching is slow | the no-search tier, indexing, small patterns |
+| The library can never be large enough | aim at new mathematics, not at coverage |
+| Undecided faults become tiresome | good facts for common sets; messages naming the missing one |
+| Too many concepts to learn | `symbol` and `def` alone must suffice for a first hour |
+| Axiom's fate: powerful, unloved | the five programs, judged on how they read |
+
+## 17. Open questions
+
+1. **Answers with conditions.** How does `solve` say "if `a` is nonzero"? *Suggested:* a value
+   `e given c`, where `c` is a quoted condition, discharged when it becomes decidable.
+2. **Local assumptions.** *Suggested:* a block `assuming x > 0`, adding a fact for its extent, so
+   `if` can be decided inside it.
+3. **How strict is `x/x`?** *Suggested:* strict, as in section 5, with `cancel(e)` for the usual
+   behaviour. It is correct, and may annoy people used to other systems.
+4. **Two libraries extending one symbolic function.** Which clause wins? *Suggested:* clauses that
+   overlap across modules are an error unless one is more specific.
+5. **Branches of `sqrt`, `log` and powers.** *Suggested:* on `Real`, `sqrt` of a negative is a fault;
+   complex versions belong to `Complex` with principal values.
+6. **Symbolic sizes,** as in `Matrix(Real, n, n)` with `n` a symbol. *Suggested:* expressions may use
+   them, elements may not.
+7. **Are types checked before running?** *Suggested:* dynamically at first, with the annotations
+   designed so that a static checker can be added.
+8. **Which language implements it?** *Suggested:* sysl, as for FunL.
+
+## 18. Related systems
+
+| System | What to learn from it |
+|---|---|
+| FunL | one machine for generators, relations and functions; failure kept apart from faults |
+| Icon, Prolog | goal-directed evaluation; unification and the trail |
+| Axiom / FriCAS | domains as values with declared structure, and what made them hard to use |
+| Mathematica | the convenience of rules, and the cost of making everything one |
+| Maude, Stratego | matching modulo laws; strategies as programs |
+| Julia, SymPy | speed from declared types; symbolic values inside an ordinary language |
