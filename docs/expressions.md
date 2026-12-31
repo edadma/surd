@@ -51,27 +51,34 @@ integer power has the sign of the product it stands for. So `x^(-3)` is known ne
 
 ## Sums
 
-1. A sum inside a sum is flattened. A number times a sum, **added to something**, is flattened too, with the
-   number multiplied through, so `(x + y) - (x + y)` can cancel.
+1. A sum inside a sum is flattened, and so is a number times a sum, with the number multiplied through. So
+   `(x + y) - (x + y)` cancels.
 2. Constants fold. Like terms, being those equal apart from coefficient, collect.
 3. A term whose coefficient becomes 0 disappears if it is known to be defined. Otherwise it stays with
    coefficient 0: `1/x - 1/x` is `0*x^(-1)`. Only its parts not known to be defined are kept, as in a product:
    `y/x - y/x` is `0*x^(-1)`. It goes when another term is undefined in the same places already, having every
    factor it has: `0*x^(-1) + y*x^(-1)` is `y*x^(-1)`.
 4. A sum of nothing is its constant. A sum of one term with constant 0 is that term.
-5. Adding 0 changes nothing: `2*(x + 1) + 0` is `2*(x + 1)`.
+5. Adding 0 changes nothing.
 
 ## Products
 
 1. A product inside a product is flattened, and coefficients multiply.
-2. **A product is never multiplied out over a sum**: `2*(x + 1)` and `x*(x + 1)` stay.
-3. A coefficient of 0 removes every factor known to be defined. If any remain, they stay with coefficient 0.
+2. **A number multiplies through a sum it stands alone with; nothing else does.** `2*(x + 1)` is `2*x + 2`, while
+   `x*(x + 1)` stays.
+3. A coefficient of 0 removes every factor known to be defined. If any remain, they stay with coefficient 0. A
+   known positive base to a power not known to be defined leaves only the parts of the exponent that are not
+   known to be defined: with `b` positive, `0 * b^(1/y + 2)` is `0*y^(-1)`.
 4. Factors with the same base combine when that changes nothing about where they are defined:
    - literal integer exponents that are both positive, or both negative, add;
    - any literal integer exponents add when the base is known nonzero;
    - any exponents add when the base is known positive.
    Otherwise both factors stay, so `x^2 * x^(-1)` keeps two factors.
-5. A product of nothing is its coefficient. One factor with exponent 1 and coefficient 1 is its base.
+5. **A sum to a literal integer power, as one of several factors or to a power other than 1, has its number taken
+   out.** The number is the greatest that leaves whole coefficients with no common factor, with the sign that
+   makes the first term positive. So `(2*x + 2)*(x + 1)` is `2*(x + 1)^2`, `(2*x + 2)*y` is `2*(x + 1)*y`, and
+   `(-x - y)^2` is `(x + y)^2`.
+6. A product of nothing is its coefficient. One factor with exponent 1 and coefficient 1 is its base.
 
 ## Powers
 
@@ -79,6 +86,9 @@ integer power has the sign of the product it stands for. So `x^(-3)` is known ne
 2. A number to a literal integer power is computed. `0` to a negative literal power, a fraction too, is refused:
    *division by zero*.
 3. A number to a fractional power stays, except that `1` to any defined power is `1`. `4^(1/2)` stays.
+   **The whole part of the exponent is split off** where the base is known positive and is a number, a product, or
+   a sum with a number to take out, so that the fraction left is between 0 and 1: `2^(3/2)` is `2*2^(1/2)`, and
+   `2^(-1/2)` is `1/2*2^(1/2)`.
 4. `(b^m)^n` is `b^(m*n)` when `b` is known positive, or when `n` is a literal integer, `m` is a known integer,
    and one of these holds: `n` is positive; `m` is known nonnegative; `b` is known nonzero. Otherwise it stays:
    `(x^(-1))^(-1)` is undefined at 0 and `x` is not, and `(x^(-1))^0` is not `1`.
@@ -129,14 +139,14 @@ Printed text uses only `+ - * / ^`, brackets and calls, and reads back with the 
 simplify, and may be refused with *division by zero*. An `x` inside `v` is not replaced again. If `x` is not a
 symbol it is refused: *only a symbol can be substituted for*.
 
-## Not decided
+## Any order, any grouping
 
-The rules as written give a result that depends on grouping in these cases, though its value and where it is
-defined do not:
+The same operands, added or multiplied in any order and any grouping, give the same expression, wherever each
+way of grouping them is accepted. These are the cases that depend on more than one rule, and each has a test:
 
-- **A number or a product, known positive, to powers that are not integers.** `2^(1/3) * 2^(2/3) * 2^(1/2)` is
-  `2*2^(1/2)` if the first two are multiplied first, and `2^(3/2)` if the last two are.
-- **A number times a sum, alone after a cancellation.** `(2*(x + 1) + y) - y` is `2*x + 2`, and
-  `2*(x + 1) + (y - y)` is `2*(x + 1)`.
-- **0 times a known positive base to a power not known to be defined.** With `b` positive, `(0*b^2) * b^(1/y)` is
-  `0*b^(y^(-1))`, and `0 * (b^2 * b^(1/y))` is `0*b^(y^(-1) + 2)`.
+| Operands | Result |
+|---|---|
+| `2*(x + 1)`, `y`, `-y` added | `2*x + 2` |
+| `2`, `x + 1`, `x + 1` multiplied | `2*(x + 1)^2` |
+| `2^(1/3)`, `2^(2/3)`, `2^(1/2)` multiplied | `2*2^(1/2)` |
+| `0`, `b^2`, `b^(1/y)` multiplied, `b` positive | `0*y^(-1)` |
