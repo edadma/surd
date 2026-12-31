@@ -25,6 +25,19 @@ of into a test. It asks of each feature:
 A third pass tests features against each other. The features are laid out in a table against themselves, and
 each pair either has a test or a reason it cannot interact.
 
+## Every test is as strong as it can be
+
+A test checks everything the result says, not one sign that it is probably right.
+
+- **A collection is compared whole:** every element, in order where order is promised, and nothing extra. Its
+  length, its first element, or its not being empty is not enough.
+- **A structure is compared whole:** every field, and for an expression both its structure and its printed text.
+- **A generator is run to its end:** every result, in order, and then that it stops.
+- **An error is compared whole:** which error, its message, and where it points.
+- **What must not change is checked too:** the inputs afterwards, and anything shared.
+
+Where a whole result cannot be written down, the test says why and checks the strongest property that can be.
+
 ## Checks that do not share the code's assumptions
 
 - **An independent oracle.** Canonical expressions are compared with a plain evaluator that computes the
