@@ -1,7 +1,7 @@
 module io.github.edadma.surd
 
 import sysl.buf.{Buf, buf}
-import sysl.container.map.{Map, map}
+import sysl.container.{Map, map}
 
 // Substitution.
 

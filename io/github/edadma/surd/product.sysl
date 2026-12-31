@@ -13,37 +13,9 @@ impl Store
         var coef = Number.Int(1)
         var factors: Buf[Factor] = buf()
 
-        for x in xs do coef = gather_factors(coef, x, &factors)?
+        for x in xs do coef = self.gather_factors(coef, x, &factors)?
 
-        // Combining factors can give a number or a product, whose own factors may combine with others,
-        // so it is repeated until nothing combines.
-        loop
-            slices.sort_by(factors.view_mut(), (a, b) -> order_factors(a, b) < 0)
-
-            var next: Buf[Factor] = buf()
-            var at: usize = 0
-            var combined = false
-
-            while at < factors.len()
-                var end = at + 1
-
-                while end < factors.len() && order_bases(factors[at].base, factors[end].base) == 0 do end += 1
-
-                val made = self.combine(factors.view()[at..<end], &next)?
-
-                for x in made do coef = gather_factors(coef, x, &next)?
-
-                if !made.is_empty() then combined = true
-                at = end
-
-            factors = next
-
-            if !combined then break
-
-        // A coefficient of 0 leaves only what may be undefined.
-        if is_int(coef, 0) then factors = undefined_factors(factors.view())
-
-        self.box_product(coef, factors)
+        self.settle(coef, factors)
 
     multiply(*self, a: Expr, b: Expr) -> Result[Expr, Error] = self.product([a, b])
 
@@ -52,6 +24,72 @@ impl Store
 
     // `a * b^(-1)`.
     divide(*self, a: Expr, b: Expr) -> Result[Expr, Error] = self.product([a, self.power(b, Int(-1))?])
+
+    // The product of factors in any order, that may combine.
+    //
+    // Combining factors can give a number or a product, whose own factors may combine with others, so it
+    // is done again until nothing combines.
+    private settle(*self, coef: Number, factors: Buf[Factor]) -> Result[Expr, Error]
+        if is_int(coef, 0) then return self.nothing_times(factors.view())
+
+        var sorted = factors
+
+        slices.sort_by(sorted.view_mut(), (a, b) -> order_factors(a, b) < 0)
+
+        var total = coef
+        var next: Buf[Factor] = buf()
+        var at: usize = 0
+        var combined = false
+
+        while at < sorted.len()
+            var end = at + 1
+
+            while end < sorted.len() && order_bases(sorted[at].base, sorted[end].base) == 0 do end += 1
+
+            for x in self.combine(sorted.view()[at..<end], &next)?
+                total = self.gather_factors(total, x, &next)?
+                combined = true
+
+            at = end
+
+        if combined then self.settle(total, next) else self.finish_product(total, next)
+    end settle
+
+    // The product of factors in order that do not combine. A number alone with a sum multiplies through.
+    private finish_product(*self, coef: Number, factors: Buf[Factor]) -> Result[Expr, Error]
+        if factors.len() == 1 && is_literal(factors[0].exp, 1)
+            factors[0].base match
+                Sum(p) -> return self.scale_sum(coef, p)
+                _ -> ()
+
+        self.box_product(coef, factors)
+
+    // 0 times the factors: 0, or 0 times the parts of them that may be undefined.
+    private nothing_times(*self, factors: []const Factor) -> Result[Expr, Error]
+        var parts: Buf[Factor] = buf()
+        var work: Buf[Expr] = buf()
+
+        for f in factors do undefined_factor(f, &parts, &work)
+        for e in work do undefined_parts(e, &parts)
+
+        self.box_product(Number.Int(0), settled_parts(parts.view(), []))
+
+    // Adds the factors of `e` to `factors`, and answers the coefficient times that of `e`. A sum gives its
+    // content to the coefficient.
+    private gather_factors(*self, coef: Number, e: Expr, factors: *Buf[Factor]) -> Result[Number, Error] = e match
+        Int(n) -> multiply_numbers(coef, Number.Int(n))
+        Num(p) -> multiply_numbers(coef, p.n)
+        Prod(p) ->
+            factors.extend(p.factors.view())
+            multiply_numbers(coef, p.coef)
+        Sum(p) ->
+            val c = content(p)?
+
+            factors.push(Factor(self.without_content(p, c)?, Int(1)))
+            multiply_numbers(coef, c)
+        _ ->
+            factors.push(Factor(e, Int(1)))
+            Ok(coef)
 
     // Combines factors with one base where that changes nothing about where they are defined. Those
     // left as they are go to `out`; the powers made by adding exponents are the answer.
@@ -88,14 +126,3 @@ impl Store
 
         Ok(made)
 end Store
-
-// Adds the factors of `e` to `factors`, and answers the coefficient times its coefficient.
-private gather_factors(coef: Number, e: Expr, factors: *Buf[Factor]) -> Result[Number, Error] = e match
-    Int(n) -> multiply_numbers(coef, Number.Int(n))
-    Num(p) -> multiply_numbers(coef, p.n)
-    Prod(p) ->
-        factors.extend(p.factors.view())
-        multiply_numbers(coef, p.coef)
-    _ ->
-        factors.push(Factor(e, Int(1)))
-        Ok(coef)

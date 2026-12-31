@@ -3,7 +3,7 @@ module io.github.edadma.surd
 import sh.sysl.dal
 import sh.sysl.dal.Number
 import sysl.buf.{Buf, buf}
-import sysl.text.StrBuilder
+import sysl.text.str_builder
 
 // Printing an expression with `+ - * / ^`, brackets and calls, so that it reads back as itself under
 // the usual precedence.
@@ -15,7 +15,7 @@ private enum Piece
     Whole(e: Expr)
 
 text(e: Expr) -> string
-    var out: StrBuilder = StrBuilder(buf())
+    var out = str_builder()
     var work: Buf[Piece] = buf()
 
     work.push(Whole(e))

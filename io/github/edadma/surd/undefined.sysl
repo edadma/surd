@@ -1,0 +1,63 @@
+module io.github.edadma.surd
+
+import sh.sysl.dal
+import sysl.buf.{Buf, buf}
+import sysl.slices
+
+// Where an expression may be undefined.
+//
+// **An expression that is 0 wherever it is defined still says where that is**, and it says it as a set
+// of factors, each undefined at some of the same points as the expression and all of them together at
+// every one. Whatever defines a point of the expression defines it for all of them.
+//
+// The set of a sum or a product is that of everything it is made of, and combining like terms or
+// factors never changes it. That is what makes `0` times something the same however it was put together.
+
+// Adds the undefined parts of `e` to `out`, in no order and perhaps more than once. An expression known
+// to be defined has none.
+//
+// - A power to a positive integer, or to 0, is undefined where its base is.
+// - A power to a negative integer is taken as the power to -1.
+// - A power of a known positive base is undefined where its exponent is.
+// - Any other power, and a call, is a part itself.
+private[surd] undefined_parts(e: Expr, out: *Buf[Factor])
+    var work: Buf[Expr] = buf()
+
+    work.push(e)
+
+    while work.pop() is Some(x)
+        if known_defined(x) then continue
+
+        x match
+            Sum(p) -> for t in p.terms do work.push(t.body)
+            Prod(p) -> for f in p.factors do undefined_factor(f, out, &work)
+            _ -> out.push(Factor(x, Int(1)))
+
+// Adds what a factor says to `out`, or to `work` the expression that is undefined where it is.
+private[surd] undefined_factor(f: Factor, out: *Buf[Factor], work: *Buf[Expr])
+    if power_facts(f.base, f.exp).defined then return
+
+    integer_of(f.exp) match
+        Some(n) -> if dal.sign(n) < 0 then out.push(Factor(f.base, Int(-1))) else work.push(f.base)
+        None -> if known_positive(f.base) then work.push(f.exp) else out.push(f)
+
+// `parts` in order, each once, without those in `held`.
+private[surd] settled_parts(parts: []const Factor, held: []const Factor) -> Buf[Factor]
+    var sorted: Buf[Factor] = buf()
+    var out: Buf[Factor] = buf()
+
+    sorted.extend(parts)
+    slices.sort_by(sorted.view_mut(), (a, b) -> order_factors(a, b) < 0)
+
+    for f in sorted
+        val again = !out.is_empty() && order_factors(out[out.len() - 1], f) == 0
+
+        if !again && !holds(held, f) then out.push(f)
+
+    out
+
+private holds(parts: []const Factor, f: Factor) -> bool
+    for p in parts
+        if order_factors(p, f) == 0 then return true
+
+    false

@@ -15,6 +15,9 @@ private[surd] multiply_numbers(a: Number, b: Number) -> Result[Number, Error] = 
 
 private[surd] raise_number(a: Number, n: Number) -> Result[Number, Error] = Ok(tower.pow(a, n)?)
 
+// The greatest integer not above `a`.
+private[surd] floor_number(a: Number) -> Result[Number, Error] = Ok(tower.floor_div(a, Number.Int(1))?)
+
 // A number a caller built, in its smallest kind. A float is refused.
 private[surd] exact_number(n: Number) -> Result[Number, Error] = n match
     Number.Int(_) -> Ok(n)

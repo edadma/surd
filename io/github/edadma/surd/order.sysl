@@ -125,16 +125,17 @@ private step_bases(a: Expr, b: Expr, work: *Buf[Step]) -> int
 
             rank(a) - rank(b)
 
-// Term by term, each by its body and then its coefficient, the longer first and then the constant.
+// By the bodies of the terms, the longer first; then by the coefficients in turn, and then the constant.
 private step_sums(p: *SumObj, q: *SumObj, work: *Buf[Step])
     val shared = if p.terms.len() < q.terms.len() then p.terms.len() else q.terms.len()
 
     later(work, compare_numbers(p.constant, q.constant))
+
+    for i in (0..<shared).rev() do later(work, compare_numbers(p.terms[i].coef, q.terms[i].coef))
+
     later(work, compare_sizes(q.terms.len(), p.terms.len()))
 
-    for i in (0..<shared).rev()
-        later(work, compare_numbers(p.terms[i].coef, q.terms[i].coef))
-        work.push(Exprs(p.terms[i].body, q.terms[i].body))
+    for i in (0..<shared).rev() do work.push(Exprs(p.terms[i].body, q.terms[i].body))
 
 // The higher literal exponent first. Any other exponent comes before a literal one, and two others are
 // in the order of terms.
