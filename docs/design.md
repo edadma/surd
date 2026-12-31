@@ -624,13 +624,34 @@ Simplifying is a search over forms with a chosen measure. Nothing about it is bu
   directly. The language must not contain anything that prevents this, though the first version can
   look operations up at run time.
 
-A sensible order, each step usable by itself:
+### The first version (decided: keep it lean)
 
-1. Expressions, symbols, canonical form and matching, enough for `diff`.
-2. Structures and domains, enough for `gcd` and `Dual`.
-3. Sets, facts and deciding.
-4. Generators, rules and strategies, enough for `solve` and `simplify`.
-5. Relations and unification.
+The first version exists to find out how the language should work. It has an evaluator, a basic simplifier, a
+basic equation solver and the well-known functions, and little else.
+
+| In | Left for later |
+|---|---|
+| exact numbers, `Float64`, `approx` | other machine numbers |
+| symbols in the familiar number sets, and deciding | sets defined by the program, new facts |
+| `def`, `symbolic`, `if`, `match`, lists, function values | modules, packages |
+| several results: `\|`, `<-`, `every`, `limit` | relations, `free`, unification |
+| patterns, rule sets, strategies | rules added by other modules |
+| `given`, equations, quoting | `assuming` |
+| `sqrt`, `abs`, `exp`, `log`, `sin`, `cos`, `tan`, `pi` | inverse and hyperbolic functions |
+| `expand`, `simplify`, `diff`; `solve` for linear and quadratic equations | `factor`, higher degrees, systems, `integrate` |
+| a prompt to type at | defining domains and structures, `hom` |
+
+**`simplify`, `diff` and `solve` are written in Surd.** That is the test of the design: where one of them is
+awkward to write, the language is what changes.
+
+The order:
+
+1. Building expressions, and matching them, in sysl.
+2. The language itself: parser, evaluator, and a prompt.
+3. The well-known functions, then `diff`, `expand`, `simplify` and `solve`, in Surd.
+
+Domains defined by the program come straight after, since they are the reason for Surd, and by then the ground
+under them will have been tested.
 
 ## 16. Risks
 
