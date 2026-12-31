@@ -1,0 +1,101 @@
+module io.github.edadma.surd
+
+import sh.sysl.dal
+import sh.sysl.dal.Number
+import sysl.buf.{Buf, buf}
+import sysl.slices
+
+// Building a product.
+
+impl Store
+    // The product of all of `xs`.
+    product(*self, xs: []const Expr) -> Result[Expr, Error]
+        var coef = Number.Int(1)
+        var factors: Buf[Factor] = buf()
+
+        for x in xs do coef = gather_factors(coef, x, &factors)?
+
+        // Combining factors can give a number or a product, whose own factors may combine with others,
+        // so it is repeated until nothing combines.
+        loop
+            slices.sort_by(factors.view_mut(), (a, b) -> order_factors(a, b) < 0)
+
+            var next: Buf[Factor] = buf()
+            var at: usize = 0
+            var combined = false
+
+            while at < factors.len()
+                var end = at + 1
+
+                while end < factors.len() && order_bases(factors[at].base, factors[end].base) == 0 do end += 1
+
+                val made = self.combine(factors.view()[at..<end], &next)?
+
+                for x in made do coef = gather_factors(coef, x, &next)?
+
+                if !made.is_empty() then combined = true
+                at = end
+
+            factors = next
+
+            if !combined then break
+
+        // A coefficient of 0 leaves only what may be undefined.
+        if is_int(coef, 0) then factors = undefined_factors(factors.view())
+
+        self.box_product(coef, factors)
+
+    multiply(*self, a: Expr, b: Expr) -> Result[Expr, Error] = self.product([a, b])
+
+    // `(-1) * a`.
+    negate(*self, a: Expr) -> Result[Expr, Error] = self.product([Int(-1), a])
+
+    // `a * b^(-1)`.
+    divide(*self, a: Expr, b: Expr) -> Result[Expr, Error] = self.product([a, self.power(b, Int(-1))?])
+
+    // Combines factors with one base where that changes nothing about where they are defined. Those
+    // left as they are go to `out`; the powers made by adding exponents are the answer.
+    private combine(*self, group: []const Factor, out: *Buf[Factor]) -> Result[Buf[Expr], Error]
+        var made: Buf[Expr] = buf()
+
+        if group.len == 1
+            out.push(group[0])
+            return Ok(made)
+
+        val known = facts_of(group[0].base)
+        var all: Buf[Factor] = buf()
+        var ups: Buf[Factor] = buf()
+        var downs: Buf[Factor] = buf()
+
+        for f in group
+            val sign = integer_of(f.exp) match
+                Some(n) -> dal.sign(n)
+                None -> 0
+
+            if known.positive || known.nonzero && integer_of(f.exp).is_some() then all.push(f)
+            elif sign > 0 then ups.push(f)
+            elif sign < 0 then downs.push(f)
+            else out.push(f)
+
+        for part in [all, ups, downs]
+            if part.len() == 1 then out.push(part[0])
+            elif part.len() > 1
+                var exponents: Buf[Expr] = buf()
+
+                for f in part do exponents.push(f.exp)
+
+                made.push(self.power(group[0].base, self.sum(exponents.view())?)?)
+
+        Ok(made)
+end Store
+
+// Adds the factors of `e` to `factors`, and answers the coefficient times its coefficient.
+private gather_factors(coef: Number, e: Expr, factors: *Buf[Factor]) -> Result[Number, Error] = e match
+    Int(n) -> multiply_numbers(coef, Number.Int(n))
+    Num(p) -> multiply_numbers(coef, p.n)
+    Prod(p) ->
+        factors.extend(p.factors.view())
+        multiply_numbers(coef, p.coef)
+    _ ->
+        factors.push(Factor(e, Int(1)))
+        Ok(coef)

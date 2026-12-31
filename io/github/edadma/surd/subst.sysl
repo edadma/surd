@@ -1,0 +1,108 @@
+module io.github.edadma.surd
+
+import sysl.buf.{Buf, buf}
+import sysl.container.map.{Map, map}
+
+// Substitution.
+
+impl Store
+    // `e` with `v` in place of the symbol `x`, built again by every rule, and so perhaps simpler, or
+    // refused. `x` inside `v` is not replaced again. Anything but a symbol for `x` is refused.
+    //
+    // The parts still to do are kept in a buffer and not on the native stack, and a part that occurs
+    // more than once as one object is done once.
+    subst(*self, e: Expr, x: Expr, v: Expr) -> Result[Expr, Error]
+        x match
+            Sym(_) -> ()
+            _ -> return Err(Error.NotASymbol)
+
+        var done: Map[usize, Expr] = map()
+        var work: Buf[Expr] = buf()
+
+        work.push(e)
+
+        while work.pop() is Some(top)
+            if replaced(top, x, v, &done).is_some() then continue
+
+            val before = work.len()
+
+            work.push(top)
+
+            for part in parts_of(top)
+                if replaced(part, x, v, &done).is_none() then work.push(part)
+
+            // Everything it is made of is done.
+            if work.len() == before + 1
+                work.truncate(before)
+                done.put(address(top), self.rebuild(top, x, v, &done)?)
+
+        Ok(replaced(e, x, v, &done).unwrap())
+    end subst
+
+    private rebuild(*self, e: Expr, x: Expr, v: Expr, done: *Map[usize, Expr]) -> Result[Expr, Error]
+        var changed = false
+        var news: Buf[Expr] = buf()
+
+        for part in parts_of(e)
+            val now = replaced(part, x, v, done).unwrap()
+
+            if !identical(part, now) then changed = true
+            news.push(now)
+
+        if !changed then return Ok(e)
+
+        e match
+            Sum(p) ->
+                var terms: Buf[Expr] = buf()
+
+                terms.push(self.box_number(p.constant)?)
+
+                for i in 0..<p.terms.len()
+                    terms.push(self.multiply(self.box_number(p.terms[i].coef)?, news[i])?)
+
+                self.sum(terms.view())
+            Prod(p) ->
+                var factors: Buf[Expr] = buf()
+
+                factors.push(self.box_number(p.coef)?)
+
+                for i in 0..<p.factors.len()
+                    factors.push(self.power(news[2 * i], news[2 * i + 1])?)
+
+                self.product(factors.view())
+            Call(p) -> self.call(p.name, news.view())
+            _ -> Ok(e)
+    end rebuild
+end Store
+
+// What a part has become, where that is settled: a number is itself, `x` is `v`, any other symbol is
+// itself, and anything else is in `done` once it has been built again.
+private replaced(e: Expr, x: Expr, v: Expr, done: *Map[usize, Expr]) -> Option[Expr] = e match
+    Int(_) -> Some(e)
+    Num(_) -> Some(e)
+    Sym(_) -> Some(if same(e, x) then v else e)
+    _ -> done.get(address(e))
+
+// The expressions an expression is made of: the body of each term, the base and exponent of each
+// factor, or the arguments.
+private parts_of(e: Expr) -> Buf[Expr]
+    var out: Buf[Expr] = buf()
+
+    e match
+        Sum(p) -> for t in p.terms do out.push(t.body)
+        Prod(p) ->
+            for f in p.factors
+                out.push(f.base)
+                out.push(f.exp)
+        Call(p) -> out.extend(p.args.view())
+        _ -> ()
+
+    out
+
+private address(e: Expr) -> usize = e match
+    Int(_) -> 0
+    Num(p) -> usize(p)
+    Sym(p) -> usize(p)
+    Sum(p) -> usize(p)
+    Prod(p) -> usize(p)
+    Call(p) -> usize(p)

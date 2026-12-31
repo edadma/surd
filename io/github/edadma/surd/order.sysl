@@ -1,0 +1,176 @@
+module io.github.edadma.surd
+
+import sh.sysl.dal.Number
+import sysl.buf.{Buf, buf}
+import sysl.raw.ptr_cast
+
+// One total order over all expressions, which fixes how terms and factors are stored and printed.
+//
+// Every comparison answers a negative number where the first comes first, 0 where the two have the same
+// structure, and a positive number otherwise. **Two expressions compare 0 exactly when they are the
+// same**, so the order is also what equality is.
+//
+// The work still to do is kept in a buffer and not on the native stack, so an expression of any depth
+// can be compared.
+private enum Step
+    Exprs(a: Expr, b: Expr)
+    Bases(a: Expr, b: Expr)
+    Exponents(a: Expr, b: Expr)
+
+    // An answer already known, to be given if everything before it ties.
+    Verdict(c: int)
+
+// Whether two expressions have the same structure.
+same(a: Expr, b: Expr) -> bool = order(a, b) == 0
+
+// The order of terms: higher degree first, then by their factors, and numbers last. An expression that
+// is not a product is compared as the product of itself.
+order(a: Expr, b: Expr) -> int
+    if identical(a, b) then return 0
+
+    run(Exprs(a, b))
+
+// The order of factors: by base, and of one base the higher exponent first.
+private[surd] order_factors(a: Factor, b: Factor) -> int
+    val c = order_bases(a.base, b.base)
+
+    if c != 0 then c else run(Exponents(a.exp, b.exp))
+
+private[surd] order_bases(a: Expr, b: Expr) -> int
+    if identical(a, b) then return 0
+
+    run(Bases(a, b))
+
+// Whether two expressions are one number, or one object. False does not mean they differ in structure.
+private[surd] identical(a: Expr, b: Expr) -> bool = (a, b) match
+    (Int(m), Int(n)) -> m == n
+    (Num(p), Num(q)) -> p == q
+    (Sym(p), Sym(q)) -> p == q
+    (Sum(p), Sum(q)) -> p == q
+    (Prod(p), Prod(q)) -> p == q
+    (Call(p), Call(q)) -> p == q
+    _ -> false
+
+private run(first: Step) -> int
+    var work: Buf[Step] = buf()
+
+    work.push(first)
+
+    loop
+        val c = work.pop() match
+            None -> return 0
+            Some(Verdict(c)) -> c
+            Some(Exprs(a, b)) -> if identical(a, b) then 0 else step_exprs(a, b, &work)
+            Some(Bases(a, b)) -> if identical(a, b) then 0 else step_bases(a, b, &work)
+            Some(Exponents(a, b)) -> step_exponents(a, b, &work)
+
+        if c != 0 then return c
+
+private compare_sizes(a: usize, b: usize) -> int = if a < b then -1 elif a > b then 1 else 0
+
+// Pushes an answer to be given after what is pushed later.
+private later(work: *Buf[Step], c: int)
+    if c != 0 then work.push(Verdict(c))
+
+private step_exprs(a: Expr, b: Expr, work: *Buf[Step]) -> int
+    (number_of(a), number_of(b)) match
+        (Some(m), Some(n)) -> return compare_numbers(m, n)
+        (Some(_), None) -> return 1
+        (None, Some(_)) -> return -1
+        _ -> ()
+
+    val by_degree = compare_numbers(degree_of(b), degree_of(a))
+
+    if by_degree != 0 then return by_degree
+
+    val x = factors_of(a)
+    val y = factors_of(b)
+    val shared = if x.len() < y.len() then x.len() else y.len()
+
+    later(work, compare_numbers(coefficient_of(a), coefficient_of(b)))
+    later(work, compare_sizes(y.len(), x.len()))
+
+    for i in (0..<shared).rev()
+        work.push(Exponents(x[i].exp, y[i].exp))
+        work.push(Bases(x[i].base, y[i].base))
+
+    0
+
+// Symbols, then calls, then sums, then the rest.
+private rank(e: Expr) -> int = e match
+    Sym(_) -> 0
+    Call(_) -> 1
+    Sum(_) -> 2
+    _ -> 3
+
+private step_bases(a: Expr, b: Expr, work: *Buf[Step]) -> int
+    (a, b) match
+        (Sym(p), Sym(q)) ->
+            val c = compare_names(p.name, q.name)
+
+            if c != 0 then c else int(p.set) - int(q.set)
+        (Call(p), Call(q)) ->
+            val shared = if p.args.len() < q.args.len() then p.args.len() else q.args.len()
+
+            later(work, compare_sizes(p.args.len(), q.args.len()))
+
+            for i in (0..<shared).rev() do work.push(Exprs(p.args[i], q.args[i]))
+
+            compare_names(p.name, q.name)
+        (Sum(p), Sum(q)) ->
+            step_sums(p, q, work)
+            0
+        _ ->
+            if rank(a) == 3 && rank(b) == 3 then work.push(Exprs(a, b))
+
+            rank(a) - rank(b)
+
+// Term by term, each by its body and then its coefficient, the longer first and then the constant.
+private step_sums(p: *SumObj, q: *SumObj, work: *Buf[Step])
+    val shared = if p.terms.len() < q.terms.len() then p.terms.len() else q.terms.len()
+
+    later(work, compare_numbers(p.constant, q.constant))
+    later(work, compare_sizes(q.terms.len(), p.terms.len()))
+
+    for i in (0..<shared).rev()
+        later(work, compare_numbers(p.terms[i].coef, q.terms[i].coef))
+        work.push(Exprs(p.terms[i].body, q.terms[i].body))
+
+// The higher literal exponent first. Any other exponent comes before a literal one, and two others are
+// in the order of terms.
+private step_exponents(a: Expr, b: Expr, work: *Buf[Step]) -> int
+    (number_of(a), number_of(b)) match
+        (Some(m), Some(n)) -> compare_numbers(n, m)
+        _ ->
+            work.push(Exprs(a, b))
+            0
+
+private compare_names(a: string, b: string) -> int = if a < b then -1 elif b < a then 1 else 0
+
+private[surd] coefficient_of(e: Expr) -> Number = e match
+    Prod(p) -> p.coef
+    _ -> Number.Int(1)
+
+// The factors of an expression other than a number. One that is not a product is its own only factor.
+private[surd] factors_of(e: Expr) -> Buf[Factor] = e match
+    Prod(p) -> p.factors
+    _ ->
+        var own: Buf[Factor] = buf()
+
+        own.push(Factor(e, Int(1)))
+        own
+
+private degree_of(e: Expr) -> Number = e match
+    Sym(_) -> Number.Int(1)
+    Prod(p) -> p.degree
+    _ -> Number.Int(0)
+
+private[surd] total_degree(factors: []const Factor) -> Result[Number, Error]
+    var degree = Number.Int(0)
+
+    for f in factors
+        (f.base, number_of(f.exp)) match
+            (Sym(_), Some(n)) -> degree = add_numbers(degree, n)?
+            _ -> ()
+
+    Ok(degree)

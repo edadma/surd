@@ -1,0 +1,77 @@
+module io.github.edadma.surd
+
+import sh.sysl.dal.Number
+import sysl.buf.Buf
+
+// What an expression is, and the objects it is made of.
+//
+// **An expression is a small value that is copied freely.** An integer that fits 64 bits is held in
+// it; every other kind is a pointer to an object on the heap of the `Store` that built it.
+//
+// **An object is never changed once it is built**, so expressions share their parts, and a `Buf` may
+// belong to two objects. Code that reads one must not write through it.
+//
+// Every object is canonical: the rules of `docs/expressions.md` have been applied to it. Only a
+// `Store` builds one.
+
+// The set a symbol stands for a member of.
+enum NumberSet
+    Real
+    NonZero
+    Positive
+    Negative
+    NonNegative
+    Integer
+    Natural
+    PositiveInteger
+
+enum Expr
+    // An integer that fits 64 bits.
+    Int(n: long)
+
+    // Any other exact number: an integer past 64 bits, or a fraction.
+    Num(p: *NumObj)
+
+    Sym(p: *SymObj)
+    Sum(p: *SumObj)
+
+    // A product, or a power, which is a product of one factor.
+    Prod(p: *ProdObj)
+
+    Call(p: *CallObj)
+
+struct NumObj
+    n: Number
+
+struct SymObj
+    name: string
+    set: NumberSet
+
+// `coef * body`. The body's own coefficient is 1, and it is neither a number nor a sum.
+struct Term
+    coef: Number
+    body: Expr
+
+// `constant` and the terms, in order, no two with the same body. There are at least two terms, or one
+// and a constant that is not 0.
+struct SumObj
+    facts: Facts
+    constant: Number
+    terms: Buf[Term]
+
+// `base ^ exp`.
+struct Factor
+    base: Expr
+    exp: Expr
+
+// `coef` times the factors, in order. `degree` is the total of the literal exponents of symbols.
+struct ProdObj
+    facts: Facts
+    coef: Number
+    degree: Number
+    factors: Buf[Factor]
+
+struct CallObj
+    facts: Facts
+    name: string
+    args: Buf[Expr]

@@ -1,0 +1,22 @@
+// Surd -- a programming language for mathematics.
+//
+// The module is `io.github.edadma.surd`, the repository's address `github.com/edadma/surd` reversed.
+package {
+  name    = "surd"
+  version = "0.0.1"
+  sysl    = "0.26.1"
+}
+
+dependencies {
+  // The numbers in an expression: integers of any size, and fractions in lowest terms.
+  dal { git = "github.com/sysl-lang/dal", version = "0.1.3" }
+
+  // The heap expressions live on. `checks` validates every mark, allocation and sweep, and traps on the
+  // first fault. A manifest has no way to set a dependency's option for `sysl test` alone, so it is on in
+  // every build; a program depending on this package turns it off in an entry of its own for `gc`.
+  gc { git = "github.com/sysl-lang/gc", version = "0.7.0", options = { checks = true } }
+}
+
+requires {
+  heap = true
+}

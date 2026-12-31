@@ -1,0 +1,49 @@
+module io.github.edadma.surd
+
+import sh.sysl.dal
+import sh.sysl.dal.{Number, Policy}
+import sysl.math.bigint as big
+
+// Exact numbers: `dal`'s tower without its floats. A number that has been through these is in its one
+// smallest kind, so two equal numbers are identical.
+
+private val tower: Policy = dal.funl()
+
+private[surd] add_numbers(a: Number, b: Number) -> Result[Number, Error] = Ok(tower.add(a, b)?)
+
+private[surd] multiply_numbers(a: Number, b: Number) -> Result[Number, Error] = Ok(tower.mul(a, b)?)
+
+private[surd] raise_number(a: Number, n: Number) -> Result[Number, Error] = Ok(tower.pow(a, n)?)
+
+// A number a caller built, in its smallest kind. A float is refused.
+private[surd] exact_number(n: Number) -> Result[Number, Error] = n match
+    Number.Int(_) -> Ok(n)
+    Number.Big(b) -> Ok(tower.of_big(b)?)
+    Number.Rat(q) -> Ok(tower.of_rational(q)?)
+    Number.Real(_) -> Err(Error.NotExact)
+
+private[surd] compare_numbers(a: Number, b: Number) -> int = dal.compare(a, b).expect("exact numbers compare")
+
+private[surd] is_int(n: Number, k: long) -> bool = n match
+    Number.Int(m) -> m == k
+    _ -> false
+
+private[surd] is_even(n: Number) -> bool = n match
+    Number.Int(k) -> k % 2 == 0
+    Number.Big(b) -> !big.is_odd(b)
+    _ -> false
+
+// The number an expression is, if it is one.
+number_of(e: Expr) -> Option[Number] = e match
+    Int(n) -> Some(Number.Int(n))
+    Num(p) -> Some(p.n)
+    _ -> None
+
+// The integer an expression is, if it is one.
+private[surd] integer_of(e: Expr) -> Option[Number] = number_of(e) match
+    Some(n) -> if dal.is_integer(n) then Some(n) else None
+    None -> None
+
+private[surd] is_literal(e: Expr, k: long) -> bool = e match
+    Int(n) -> n == k
+    _ -> false

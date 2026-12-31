@@ -1,0 +1,167 @@
+module io.github.edadma.surd
+
+import sh.sysl.dal.Number
+import sysl.buf.{Buf, buf}
+import sysl.slices
+
+// Building a sum.
+
+impl Store
+    // The sum of all of `xs`.
+    sum(*self, xs: []const Expr) -> Result[Expr, Error]
+        var parts: Buf[Expr] = buf()
+
+        for x in xs
+            if !is_literal(x, 0) then parts.push(x)
+
+        // Adding 0 changes nothing, so an expression alone is itself, not flattened.
+        if parts.is_empty() then return Ok(Int(0))
+        if parts.len() == 1 then return Ok(parts[0])
+
+        var constant = Number.Int(0)
+        var terms: Buf[Term] = buf()
+
+        for x in parts
+            constant = self.gather_terms(constant, Number.Int(1), x, &terms)?
+
+        self.finish_sum(constant, collect_terms(terms)?)
+
+    add(*self, a: Expr, b: Expr) -> Result[Expr, Error] = self.sum([a, b])
+
+    // `a + (-1)*b`.
+    subtract(*self, a: Expr, b: Expr) -> Result[Expr, Error] = self.sum([a, self.negate(b)?])
+
+    // Adds `k * e` to the terms, and answers the constant with its constant part added. A sum, and a
+    // number times a sum, give each of their terms.
+    private gather_terms(*self, constant: Number, k: Number, e: Expr, terms: *Buf[Term]) -> Result[Number, Error]
+        e match
+            Int(n) -> add_numbers(constant, multiply_numbers(k, Number.Int(n))?)
+            Num(p) -> add_numbers(constant, multiply_numbers(k, p.n)?)
+            Sum(p) ->
+                for t in p.terms do terms.push(Term(multiply_numbers(k, t.coef)?, t.body))
+
+                add_numbers(constant, multiply_numbers(k, p.constant)?)
+            Prod(p) ->
+                val c = multiply_numbers(k, p.coef)?
+
+                sum_alone(p) match
+                    Some(inner) -> self.gather_terms(constant, c, inner, terms)
+                    None ->
+                        terms.push(Term(c, if is_int(p.coef, 1) then e else self.box_product(Number.Int(1), p.factors)?))
+                        Ok(constant)
+            _ ->
+                terms.push(Term(k, e))
+                Ok(constant)
+
+    // The sum of terms already collected and in order.
+    private finish_sum(*self, constant: Number, collected: Buf[Term]) -> Result[Expr, Error]
+        val terms = self.settle_zeros(collected)?
+
+        if terms.is_empty() then return self.box_number(constant)
+
+        if is_int(constant, 0) && terms.len() == 1
+            val t = terms[0]
+
+            return if is_int(t.coef, 1) then Ok(t.body) else self.box_product(t.coef, factors_of(t.body))
+
+        self.box_sum(constant, terms)
+
+    // The terms with those of coefficient 0 reduced to what they still say, which is where the sum is
+    // not defined. One known to be defined says nothing. Of any other, only the parts not known to be
+    // defined are left, and those only where no other term is undefined in the same places already.
+    private settle_zeros(*self, terms: Buf[Term]) -> Result[Buf[Term], Error]
+        var out: Buf[Term] = buf()
+        var zeros: Buf[Expr] = buf()
+
+        for t in terms
+            if is_int(t.coef, 0) then self.undefined_parts(t.body, &zeros)? else out.push(t)
+
+        if zeros.is_empty() then return Ok(out)
+
+        var others: Buf[Expr] = buf()
+
+        for t in out do self.undefined_parts(t.body, &others)?
+
+        for i in 0..<zeros.len()
+            var said = false
+
+            for o in others
+                if covers(o, zeros[i]) then said = true
+
+            // Of two that are the same, the first is kept.
+            for j in 0..<zeros.len()
+                if j != i && covers(zeros[j], zeros[i]) && (j < i || !covers(zeros[i], zeros[j])) then said = true
+
+            if !said then out.push(Term(Number.Int(0), zeros[i]))
+
+        slices.sort_by(out.view_mut(), (a, b) -> order(a.body, b.body) < 0)
+        Ok(out)
+
+    // Adds to `out` the products of parts of `e` that are undefined wherever `e` may be: nothing where
+    // it is known to be defined, the parts of each term of a sum, and of a product the factors that are
+    // not known to be defined.
+    private undefined_parts(*self, e: Expr, out: *Buf[Expr]) -> Result[unit, Error]
+        var work: Buf[Expr] = buf()
+
+        work.push(e)
+
+        while work.pop() is Some(x)
+            if known_defined(x) then continue
+
+            x match
+                Sum(p) -> for t in p.terms do work.push(t.body)
+                Prod(p) ->
+                    val rest = undefined_factors(p.factors.view())
+
+                    if rest.len() == 1 && is_literal(rest[0].exp, 1) then work.push(rest[0].base)
+                    else out.push(self.box_product(Number.Int(1), rest)?)
+                _ -> out.push(x)
+
+        Ok(())
+end Store
+
+// The sum a product is a number times, if that is what it is.
+private sum_alone(p: *ProdObj) -> Option[Expr]
+    if p.factors.len() != 1 || !is_literal(p.factors[0].exp, 1) then return None
+
+    p.factors[0].base match
+        Sum(_) -> Some(p.factors[0].base)
+        _ -> None
+
+// The terms in order, those with the same body made one.
+private collect_terms(terms: Buf[Term]) -> Result[Buf[Term], Error]
+    var sorted = terms
+    var out: Buf[Term] = buf()
+
+    slices.sort_by(sorted.view_mut(), (a, b) -> order(a.body, b.body) < 0)
+
+    for t in sorted
+        val n = out.len()
+
+        if n > 0 && same(out[n - 1].body, t.body) then out[n - 1] = Term(add_numbers(out[n - 1].coef, t.coef)?, t.body)
+        else out.push(t)
+
+    Ok(out)
+
+private[surd] undefined_factors(factors: []const Factor) -> Buf[Factor]
+    var out: Buf[Factor] = buf()
+
+    for f in factors
+        if !power_facts(f.base, f.exp).defined then out.push(f)
+
+    out
+
+// Whether every factor of `b` is one of `a`, as often. Both lists are in order.
+private covers(a: Expr, b: Expr) -> bool
+    val x = factors_of(a)
+    val y = factors_of(b)
+    var i: usize = 0
+
+    for f in y
+        while i < x.len() && order_factors(x[i], f) < 0 do i += 1
+
+        if i == x.len() || order_factors(x[i], f) != 0 then return false
+
+        i += 1
+
+    true

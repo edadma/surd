@@ -1,0 +1,134 @@
+module io.github.edadma.surd
+
+import sh.sysl.dal
+import sh.sysl.dal.Number
+
+// What is known about an expression whatever its symbols stand for in their sets.
+//
+// **True is "known"; false is "not known", never "known to be false".** The last four are claimed only
+// where the expression is known to be defined, so each of them implies the first.
+//
+// An object's facts are worked out once, from its parts' facts, when it is built. Asking is a field
+// read, and nothing here walks an expression.
+struct Facts
+    defined: bool
+    whole: bool
+
+    // At least 0, at most 0, and not 0. Positive is the first and third together.
+    at_least: bool
+    at_most: bool
+    nonzero: bool
+
+    positive -> bool = self.at_least && self.nonzero
+
+    negative -> bool = self.at_most && self.nonzero
+
+private[surd] nothing_known() -> Facts = Facts(false, false, false, false, false)
+
+// The facts of the negated expression.
+private negated(f: Facts) -> Facts = Facts(f.defined, f.whole, f.at_most, f.at_least, f.nonzero)
+
+private[surd] number_facts(n: Number) -> Facts
+    val s = dal.sign(n)
+
+    Facts(true, dal.is_integer(n), s >= 0, s <= 0, s != 0)
+
+private set_facts(set: NumberSet) -> Facts = set match
+    NumberSet.Real -> Facts(true, false, false, false, false)
+    NumberSet.NonZero -> Facts(true, false, false, false, true)
+    NumberSet.Positive -> Facts(true, false, true, false, true)
+    NumberSet.Negative -> Facts(true, false, false, true, true)
+    NumberSet.NonNegative -> Facts(true, false, true, false, false)
+    NumberSet.Integer -> Facts(true, true, false, false, false)
+    NumberSet.Natural -> Facts(true, true, true, false, false)
+    NumberSet.PositiveInteger -> Facts(true, true, true, false, true)
+
+private[surd] facts_of(e: Expr) -> Facts = e match
+    Int(n) -> number_facts(Number.Int(n))
+    Num(p) -> number_facts(p.n)
+    Sym(p) -> set_facts(p.set)
+    Sum(p) -> p.facts
+    Prod(p) -> p.facts
+    Call(p) -> p.facts
+
+known_defined(e: Expr) -> bool = facts_of(e).defined
+
+known_integer(e: Expr) -> bool = facts_of(e).whole
+
+known_positive(e: Expr) -> bool = facts_of(e).positive
+
+known_negative(e: Expr) -> bool = facts_of(e).negative
+
+known_nonnegative(e: Expr) -> bool = facts_of(e).at_least
+
+known_nonzero(e: Expr) -> bool = facts_of(e).nonzero
+
+// The facts of a product of two expressions from theirs. Signs multiply.
+private product_facts(a: Facts, b: Facts) -> Facts
+    if !a.defined || !b.defined then return nothing_known()
+
+    Facts(true, a.whole && b.whole, a.at_least && b.at_least || a.at_most && b.at_most,
+          a.at_least && b.at_most || a.at_most && b.at_least, a.nonzero && b.nonzero)
+
+// The facts of a sum of two expressions from theirs.
+private total_facts(a: Facts, b: Facts) -> Facts
+    if !a.defined || !b.defined then return nothing_known()
+
+    val up = a.at_least && b.at_least
+    val down = a.at_most && b.at_most
+
+    Facts(true, a.whole && b.whole, up, down, (up || down) && (a.nonzero || b.nonzero))
+
+private[surd] sum_facts(constant: Number, terms: []const Term) -> Facts
+    var f = number_facts(constant)
+
+    for t in terms
+        f = total_facts(f, product_facts(number_facts(t.coef), facts_of(t.body)))
+
+    f
+
+private[surd] factors_facts(coef: Number, factors: []const Factor) -> Facts
+    var f = number_facts(coef)
+
+    for x in factors
+        f = product_facts(f, power_facts(x.base, x.exp))
+
+    f
+
+private[surd] power_facts(base: Expr, exp: Expr) -> Facts
+    val b = facts_of(base)
+
+    integer_of(exp) match
+        Some(n) -> literal_power_facts(b, n)
+        None ->
+            val e = facts_of(exp)
+
+            if b.positive && e.defined then Facts(true, false, true, false, true)
+            elif b.nonzero && e.whole then Facts(true, false, false, false, false)
+            else nothing_known()
+
+// The facts of a power to the integer `n`. A negative power is defined only away from 0; an even one
+// is never below 0; an odd one has the sign of its base.
+private literal_power_facts(b: Facts, n: Number) -> Facts
+    val up = dal.sign(n) >= 0
+
+    if !b.defined || !up && !b.nonzero then return nothing_known()
+
+    val even = is_even(n)
+
+    Facts(true, b.whole && up, even || b.at_least, !even && b.at_most, b.nonzero)
+
+// `sin`, `cos` and `exp` are defined wherever their argument is, `log` where it is positive and `sqrt`
+// where it is not negative. Nothing is known of any other function, nor of these with any number of
+// arguments but one.
+private[surd] call_facts(name: string, args: []const Expr) -> Facts
+    if args.len != 1 then return nothing_known()
+
+    val a = facts_of(args[0])
+    val defined = name match
+        "sin" | "cos" | "exp" -> a.defined
+        "log" -> a.positive
+        "sqrt" -> a.at_least
+        _ -> false
+
+    Facts(defined, false, false, false, false)

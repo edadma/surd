@@ -27,10 +27,14 @@ is `a * b^(-1)`.
 
 ## What is known
 
-Each question answers "known" or "not known". Not known never means false.
+Each question answers "known" or "not known". Not known never means false. Every answer but "defined" is given
+only for an expression that is also known to be defined: `1 + 0*x^(-1)` is not known to be positive.
+
+Signs multiply through a product, a nonpositive part being the negative of a nonnegative one, and a literal
+integer power has the sign of the product it stands for. So `x^(-3)` is known negative where `x` is.
 
 - **Integer:** an integer; a symbol of an integer set; a sum or product with integer coefficients and constant
-  whose parts are all known integers; a known integer to a literal power of 0 or more.
+  whose parts are all known integers; a known integer to a literal integer power of 0 or more.
 - **Positive:** a positive number; a symbol of `Positive` or `PositiveInteger`; a sum whose parts, with their
   coefficients, are all known nonnegative with at least one positive; a product whose known signs make it
   positive; a positive base to a power known to be real; an even literal power of a known nonzero.
@@ -42,7 +46,8 @@ Each question answers "known" or "not known". Not known never means false.
 - **Defined:** a number or symbol; a sum, product or total function (`sin`, `cos`, `exp`) of defined parts; a
   defined base to a literal integer power of 0 or more; a known nonzero defined base to a known integer; a
   known positive defined base to any defined power. `log` is defined where its argument is known positive,
-  `sqrt` where it is known nonnegative. Any other function is not known to be defined.
+  `sqrt` where it is known nonnegative, each with exactly one argument. Any other function is not known to be
+  defined.
 
 ## Sums
 
@@ -50,7 +55,9 @@ Each question answers "known" or "not known". Not known never means false.
    number multiplied through, so `(x + y) - (x + y)` can cancel.
 2. Constants fold. Like terms, being those equal apart from coefficient, collect.
 3. A term whose coefficient becomes 0 disappears if it is known to be defined. Otherwise it stays with
-   coefficient 0: `1/x - 1/x` is `0*x^(-1)`.
+   coefficient 0: `1/x - 1/x` is `0*x^(-1)`. Only its parts not known to be defined are kept, as in a product:
+   `y/x - y/x` is `0*x^(-1)`. It goes when another term is undefined in the same places already, having every
+   factor it has: `0*x^(-1) + y*x^(-1)` is `y*x^(-1)`.
 4. A sum of nothing is its constant. A sum of one term with constant 0 is that term.
 5. Adding 0 changes nothing: `2*(x + 1) + 0` is `2*(x + 1)`.
 
@@ -69,10 +76,12 @@ Each question answers "known" or "not known". Not known never means false.
 ## Powers
 
 1. `b^1` is `b`. `b^0` is `1` where `b` is known to be defined; `0^0` is `1`.
-2. A number to a literal integer power is computed. `0` to a negative power is refused: *division by zero*.
+2. A number to a literal integer power is computed. `0` to a negative literal power, a fraction too, is refused:
+   *division by zero*.
 3. A number to a fractional power stays, except that `1` to any defined power is `1`. `4^(1/2)` stays.
-4. `(b^m)^n` is `b^(m*n)` when `n` is a literal integer and `m` is a known integer, or when `b` is known
-   positive.
+4. `(b^m)^n` is `b^(m*n)` when `b` is known positive, or when `n` is a literal integer, `m` is a known integer,
+   and one of these holds: `n` is positive; `m` is known nonnegative; `b` is known nonzero. Otherwise it stays:
+   `(x^(-1))^(-1)` is undefined at 0 and `x` is not, and `(x^(-1))^0` is not `1`.
 5. A product to a literal integer power is distributed: `(2*x*y)^3` is `8*x^3*y^3`. A sum is not.
 6. A result too large to compute is refused, never a crash.
 
@@ -85,6 +94,15 @@ in any order and any grouping give the same expression, wherever the rules above
   literal exponents of symbols; anything else counts as 0.
 - Factors: symbols by name, then calls by name and arguments, then sums, then the rest; a tie goes to the
   higher exponent.
+
+What that leaves open is settled so that the order is total:
+
+- Symbols of one name go by their set, in the order of the table of sets above.
+- Of two exponents that are not both literal, the one that comes first as a term is first.
+- Where one list of factors or terms begins with the whole of the other, the longer is first; of two argument
+  lists, the shorter.
+- What still ties goes to the smaller coefficient, and then the smaller constant. Two numbers go by size, the
+  smaller first.
 
 ## Equality
 
@@ -108,4 +126,17 @@ Printed text uses only `+ - * / ^`, brackets and calls, and reads back with the 
 ## Substitution
 
 `subst(e, x, v)` replaces a symbol everywhere and builds the result again by all the rules above, so it may
-simplify, and may be refused with *division by zero*.
+simplify, and may be refused with *division by zero*. An `x` inside `v` is not replaced again. If `x` is not a
+symbol it is refused: *only a symbol can be substituted for*.
+
+## Not decided
+
+The rules as written give a result that depends on grouping in these cases, though its value and where it is
+defined do not:
+
+- **A number or a product, known positive, to powers that are not integers.** `2^(1/3) * 2^(2/3) * 2^(1/2)` is
+  `2*2^(1/2)` if the first two are multiplied first, and `2^(3/2)` if the last two are.
+- **A number times a sum, alone after a cancellation.** `(2*(x + 1) + y) - y` is `2*x + 2`, and
+  `2*(x + 1) + (y - y)` is `2*(x + 1)`.
+- **0 times a known positive base to a power not known to be defined.** With `b` positive, `(0*b^2) * b^(1/y)` is
+  `0*b^(y^(-1))`, and `0 * (b^2 * b^(1/y))` is `0*b^(y^(-1) + 2)`.

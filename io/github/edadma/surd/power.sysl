@@ -1,0 +1,85 @@
+module io.github.edadma.surd
+
+import sh.sysl.dal
+import sh.sysl.dal.Number
+import sysl.buf.{Buf, buf}
+
+// Building a power.
+//
+// **A power of a power recurses once for each power it takes off**, and so does a product to an integer
+// power. A power whose base is a power is kept only where the two cannot be made one, so nested ones
+// stop the recursion rather than deepening it.
+
+impl Store
+    // `base ^ exp`.
+    power(*self, base: Expr, exp: Expr) -> Result[Expr, Error]
+        if is_literal(exp, 1) then return Ok(base)
+        if is_literal(exp, 0) && known_defined(base) then return Ok(Int(1))
+
+        number_of(base) match
+            Some(b) -> return self.number_power(b, base, exp)
+            None -> ()
+
+        base match
+            Prod(p) ->
+                integer_of(exp) match
+                    Some(n) -> self.distribute(p, n, exp)
+                    None ->
+                        val f = p.factors[0]
+                        val nested = p.factors.len() == 1 && is_int(p.coef, 1) && known_positive(f.base)
+
+                        if nested then self.power(f.base, self.multiply(f.exp, exp)?) else self.box_power(base, exp)
+            _ -> self.box_power(base, exp)
+
+    // The power of a number: computed to an integer power, and otherwise kept, except that 1 to any
+    // defined power is 1 and 0 to a negative one is refused.
+    private number_power(*self, b: Number, base: Expr, exp: Expr) -> Result[Expr, Error]
+        integer_of(exp) match
+            Some(n) -> return self.box_number(raise_number(b, n)?)
+            None -> ()
+
+        if is_int(b, 1) && known_defined(exp) then return Ok(Int(1))
+
+        number_of(exp) match
+            Some(n) -> if is_int(b, 0) && dal.sign(n) < 0 then return Err(Error.DivisionByZero)
+            None -> ()
+
+        self.box_power(base, exp)
+
+    // A product to an integer power: the coefficient to it, times each factor to it.
+    private distribute(*self, p: *ProdObj, n: Number, exp: Expr) -> Result[Expr, Error]
+        var parts: Buf[Expr] = buf()
+
+        parts.push(self.box_number(raise_number(p.coef, n)?)?)
+
+        for f in p.factors do parts.push(self.raise_factor(f, n, exp)?)
+
+        // A power that stays is made of itself, and has nothing to combine with.
+        if parts.len() == 2 && is_literal(parts[0], 1) then Ok(parts[1]) else self.product(parts.view())
+
+    // `(b^m)^n` for an integer `n`. It is `b^(m*n)` where the two are defined in the same places: where
+    // `b` is known positive; or `m` is known to be an integer and `n` is positive, or `m` is known to be
+    // at least 0, or `b` is known not to be 0. Otherwise the power stays as the base of another.
+    private raise_factor(*self, f: Factor, n: Number, exp: Expr) -> Result[Expr, Error]
+        if is_literal(f.exp, 1) then return self.power(f.base, exp)
+
+        if is_int(n, 0) && power_facts(f.base, f.exp).defined then return Ok(Int(1))
+
+        val b = facts_of(f.base)
+        val m = facts_of(f.exp)
+
+        if b.positive || m.whole && (dal.sign(n) > 0 || m.at_least || b.nonzero)
+            return self.power(f.base, self.multiply(f.exp, exp)?)
+
+        var alone: Buf[Factor] = buf()
+
+        alone.push(f)
+        self.box_power(self.box_product(Number.Int(1), alone)?, exp)
+
+    // `base ^ exp` as it stands.
+    private box_power(*self, base: Expr, exp: Expr) -> Result[Expr, Error]
+        var own: Buf[Factor] = buf()
+
+        own.push(Factor(base, exp))
+        self.box_product(Number.Int(1), own)
+end Store
