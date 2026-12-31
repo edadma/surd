@@ -121,6 +121,8 @@ Canonical form never expands, factors, or applies an identity: `(x + 1)^2` stays
 It also never assumes what is not known. `x/x` becomes `1` only if `x` is known to be nonzero;
 otherwise it stays as written, and `cancel(x/x)` gives `1 given x != 0` (section 6). In a field of rational functions the generator `t` is not an unknown number, and there `t/t` is `1`.
 
+The exact rules are in [`expressions.md`](expressions.md).
+
 **Quoting holds an expression as written.** `'(1 + 1)`, `'(diff(x^2, x))` and `'(x > 0)` are
 expressions that have not been evaluated; `eval` evaluates one. A quote is how an inequality becomes
 a value, since a bare `x > 0` is a test.
@@ -629,7 +631,6 @@ A sensible order, each step usable by itself:
    them, elements may not.
 3. **Are types checked before running?** *Suggested:* dynamically at first, with the annotations
    designed so that a static checker can be added.
-
 4. **Maps that change the operation.** `exp` turns `+` into `*`. *Suggested:* allow
    `preserves + as *`, once something needs it.
 
