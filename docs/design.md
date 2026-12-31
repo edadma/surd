@@ -392,11 +392,29 @@ are written with these.
 - `Integer` is unbounded and `Rational` is exact. `7/2` is a rational.
 - `Real` is a domain whose elements are exact: rationals, constants such as `pi`, and expressions in
   canonical form. Equality in it cannot always be decided, so `==` may fault (section 6).
-- `Float64`, `Float32`, `Int32`, `UInt64` and the rest are domains of their own, with their own laws.
-  Float addition is not declared associative, so nothing reorders it. Unsigned integers are modular
-  rings, and really do satisfy the ring laws.
-- An integer literal takes the domain it is used with: in `2 * y` with `y in Float64`, `2` is a float.
-- Other moves between exact and floating are explicit: `approx(e)`, `exact(f)`.
+- An integer literal is an `Integer`, and one with a decimal point is a `MachineReal`.
+
+### Machine numbers (decided)
+
+**`MachineInt` and `MachineReal` are built-in sets, not domains.** They have operations but promise no laws, so
+no algebraic rule is ever applied to them: regrouping a machine sum can change its value.
+
+Each has its own functions, reached by its name, and a function that has a machine version says so in a
+definition of its own:
+
+```
+def sin(a in MachineReal) = MachineReal.sin(a)
+```
+
+Choosing by set does the rest: `sin(1)` stays `sin(1)`, and `sin(1.0)` is computed.
+
+- **`MachineReal` is not inside `Real`, nor `MachineInt` inside `Integer`.** Otherwise a machine number would take
+  on the rules of the larger set, and it also has values that are not real numbers, such as infinity.
+- An integer literal beside a machine number becomes one: in `2 * y` with `y in MachineReal`, `2` is a
+  `MachineReal`.
+- Other moves are explicit: `approx(e)` gives a `MachineReal`, `exact(f)` the rational it stands for.
+- Sets of a stated size, such as `Int32` and `Float32`, can follow the same pattern later. Unsigned ones with
+  wrapping arithmetic really are rings, and can be domains.
 
 ## 10. Patterns, unification and relations (proposed)
 
@@ -450,7 +468,7 @@ symbolic sin(Real) -> Interval(-1, 1)
   sin(pi)     => 0
   sin(-?a)    => -sin(a)
 
-def sin(a in Float64) = native.sin(a)
+def sin(a in MachineReal) = MachineReal.sin(a)
 ```
 
 When no clause applies, the call itself is the value. The result set feeds deciding, so
@@ -656,7 +674,7 @@ Simplifying is a search over forms with a chosen measure. Nothing about it is bu
 - **Code that cannot fail or generate must not pay for backtracking.** Tight loops in `gcd` or
   polynomial multiplication are where a library in the language succeeds or does not.
 - **Declared domains are the route to speed.** `a in R` is checked at the call. Once `R` is known to
-  be `Float64` or `Polynomial(UInt64)`, a compiler can fix the representation and call its operations
+  be `MachineReal` or `Polynomial(MachineInt)`, a compiler can fix the representation and call its operations
   directly. The language must not contain anything that prevents this, though the first version can
   look operations up at run time.
 
@@ -667,7 +685,7 @@ basic equation solver and the well-known functions, and little else.
 
 | In | Left for later |
 |---|---|
-| exact numbers, `Float64`, `approx` | other machine numbers |
+| exact numbers, `MachineInt`, `MachineReal`, `approx` | machine numbers of a stated size |
 | symbols in the familiar number sets, and deciding | sets defined by the program, new facts |
 | `def`, `symbolic`, `if`, `match`, lists, function values | modules, packages |
 | several results: `\|`, `<-`, `every`, `limit` | relations, `free`, unification |
@@ -675,7 +693,7 @@ basic equation solver and the well-known functions, and little else.
 | `given`, equations, quoting | `assuming` |
 | `sqrt`, `abs`, `exp`, `log`, `sin`, `cos`, `tan`, `pi` | inverse and hyperbolic functions |
 | `expand`, `simplify`, `diff`; `solve` for linear and quadratic equations | `factor`, higher degrees, systems, `integrate` |
-| `Integer`, `Rational`, `Real` and `Complex`, their rules written in Surd | new domains and structures, `hom` |
+| `Integer`, `Rational`, `Real`, `Complex`, and the structures they have, with rules written in Surd | new domains and structures, `hom` |
 | a prompt to type at | |
 
 **`simplify`, `diff` and `solve` are written in Surd.** That is the test of the design: where one of them is
