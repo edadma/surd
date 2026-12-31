@@ -456,6 +456,9 @@ Simplifying is a search over forms with a chosen measure. Nothing about it is bu
 
 ## 15. Implementation (proposed)
 
+- **Surd is written in sysl (decided),** all of it: front end, machine and the core's data. The
+  machine copies dynamic values constantly, so it needs them held inline; and expressions are shared
+  by the machine, the matcher and the printer, so they should live in one heap under one collector.
 - **Start from FunL's machine design.** One control stack holds choice points and marks, a trail
   undoes bindings, and there is no host recursion. It already runs generators, relations and Prolog.
 - **Code that cannot fail or generate must not pay for backtracking.** Tight loops in `gcd` or
@@ -500,7 +503,6 @@ A sensible order, each step usable by itself:
    them, elements may not.
 7. **Are types checked before running?** *Suggested:* dynamically at first, with the annotations
    designed so that a static checker can be added.
-8. **Which language implements it?** *Suggested:* sysl, as for FunL.
 
 ## 18. Related systems
 
