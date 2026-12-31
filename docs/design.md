@@ -126,7 +126,7 @@ meet: a definition has `=` after its brackets.
 
 | Written | Meaning |
 |---|---|
-| `x = e` after `val`, `var`, `def` | definition |
+| `x = e` after `val`, `var`, `def`, or in a function's, domain's or structure's own rules | definition |
 | `x := e` | assignment |
 | `a == b` | a test: succeeds, fails, or faults if it cannot be decided |
 | `a = b` within an expression | an *equation*, a value that can be passed to `solve` |
@@ -319,10 +319,10 @@ A domain may state directed rules, which its elements always obey:
 ```
 domain Complex is Field
   extends Real by i
-  i^2 => -1
+  i^2 = -1
 
 domain Real is OrderedField
-  sqrt(?a^2) => abs(a)
+  sqrt(?a^2) = abs(a)
 ```
 
 They are part of building a value, so they must always make progress and leave one answer. `check`
@@ -336,13 +336,13 @@ A structure may state rules too, and every domain that has the structure inherit
 ```
 structure Group extends Monoid
   inv(a)
-  ?a * inv(?a) => one
-  inv(?a) * ?a => one
-  inv(inv(?a)) => a
+  ?a * inv(?a) = one
+  inv(?a) * ?a = one
+  inv(inv(?a)) = a
 
 structure Field extends CommutativeRing
   inverse(a) when a != 0
-  ?a * inverse(?a) => one   when a != 0
+  ?a * inverse(?a) = one   when a != 0
 ```
 
 - **On expressions, they rewrite.** With `g in G` for any group `G`, `inv(inv(g))` is `g`.
@@ -450,7 +450,7 @@ Each has its own functions, reached by its name, and a function that has a machi
 rule of its own:
 
 ```
-sin(?a: MachineReal) => MachineReal.sin(a)
+sin(a: MachineReal) = MachineReal.sin(a)
 ```
 
 Choosing by set does the rest: `sin(1)` stays `sin(1)`, and `sin(1.0)` is computed.
@@ -508,11 +508,11 @@ arithmetic:
 
 ```
 symbolic sin(Real) -> Interval(-1, 1)
-  sin(0)      => 0
-  sin(pi / 2) => 1
-  sin(pi)     => 0
-  sin(-?a)    => -sin(a)
-  sin(?a: MachineReal) => MachineReal.sin(a)
+  sin(0)      = 0
+  sin(pi / 2) = 1
+  sin(pi)     = 0
+  sin(-?a)    = -sin(a)
+  sin(a: MachineReal) = MachineReal.sin(a)
 ```
 
 A function's rules sit together, the machine version among them. `Real` in the first line is where `sin` may stay
@@ -535,8 +535,8 @@ does not matter.
 
 ```
 symbolic abs(Real) -> NonNegativeReal
-  abs(?a: NonNegativeReal) => a
-  abs(?a: Negative)        => -a
+  abs(a: NonNegativeReal) = a
+  abs(a: Negative)        = -a
 ```
 
 This is one idea for three things. A constant stands for a set of one element, a pattern for the set
@@ -566,10 +566,13 @@ A rule has one of four homes, from the most general to the most particular:
 
 | Home | For | Applied | Example |
 |---|---|---|---|
-| a structure | what is always true, and always simpler, in every domain of that kind | whenever a value of such a domain is built | `inv(inv(?a)) => a` in `Group` |
-| a domain | what is always true there and always simpler | whenever a value is built | `i^2 => -1` in `Complex` |
-| a symbolic function | that function's own values | whenever it is called | `sin(0) => 0` |
+| a structure | what is always true, and always simpler, in every domain of that kind | whenever a value of such a domain is built | `inv(inv(?a)) = a` in `Group` |
+| a domain | what is always true there and always simpler | whenever a value is built | `i^2 = -1` in `Complex` |
+| a symbolic function | that function's own values | whenever it is called | `sin(0) = 0` |
 | a rule set | what is true, but a matter of choice | only when a program asks | `sin(?a)^2 + cos(?a)^2 => 1` |
+
+**`=` defines and `=>` rewrites (decided).** The first three homes say what is so, and use `=`, as `def` does. A
+rule set offers a step that a program may take or not, and uses `=>`, which also shows which way it goes.
 
 This section is about the last.
 
@@ -619,9 +622,9 @@ def diff(e, x) =
     ?f(?u)                            -> derivative(f)(u) * diff(u, x)
 
 symbolic derivative(Function) -> Function
-  derivative(sin) => cos
-  derivative(cos) => a -> -sin(a)
-  derivative(exp) => exp
+  derivative(sin) = cos
+  derivative(cos) = a -> -sin(a)
+  derivative(exp) = exp
 ```
 
 A library that adds a function adds its `derivative` clause and leaves `diff` alone.
