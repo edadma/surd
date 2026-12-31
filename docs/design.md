@@ -407,7 +407,36 @@ are written with these.
 - `Integer` is unbounded and `Rational` is exact. `7/2` is a rational.
 - `Real` is a domain whose elements are exact: rationals, constants such as `pi`, and expressions in
   canonical form. Equality in it cannot always be decided, so `==` may fault (section 6).
-- An integer literal is an `Integer`, and one with a decimal point is a `MachineReal`.
+
+### What a written number means
+
+**A number as written belongs to no one set; a domain or set says how it reads one (decided).** `1.0` can be a
+`Real`, a `Complex` or a `MachineReal`, and `1` an `Integer`, a `Rational` or a `MachineInt`. The mechanism is
+proposed:
+
+```
+domain Real is OrderedField
+  literal(d) = d.exact               // 0.1 is exactly 1/10
+
+set MachineReal
+  literal(d) = MachineReal.nearest(d) // 0.1 is the nearest machine number
+
+domain Complex is Field
+  extends Real by i                  // reads what Real reads
+```
+
+`literal` is given the number exactly as written, so nothing is lost before the domain sees it. A domain with
+none of its own uses that of a domain embedded in it, so with `t` from `Polynomial(Rational)`, `t + 0.5` adds
+exactly `1/2`.
+
+Which set reads it is settled where it is written, by the first of these that applies:
+
+1. **Stated:** `val a: Real = 0.1`, `Real(0.1)`, or an argument whose definitions all want the same set.
+2. **The other operand:** in `x + 0.1` with `x in Real`, `0.1` is `1/10`.
+3. **The default:** `Integer` without a decimal point, `MachineReal` with one. So `sin(1.0)` is computed.
+
+After that it is an ordinary value of that set. `val a = 0.1` makes a `MachineReal`, and `x + a` is then a fault
+that suggests `val a: Real = 0.1` or `exact(a)`.
 
 ### Machine numbers (decided)
 
@@ -425,9 +454,7 @@ Choosing by set does the rest: `sin(1)` stays `sin(1)`, and `sin(1.0)` is comput
 
 - **`MachineReal` is not inside `Real`, nor `MachineInt` inside `Integer`.** Otherwise a machine number would take
   on the rules of the larger set, and it also has values that are not real numbers, such as infinity.
-- An integer literal beside a machine number becomes one: in `2 * y` with `y in MachineReal`, `2` is a
-  `MachineReal`.
-- Other moves are explicit: `approx(e)` gives a `MachineReal`, `exact(f)` the rational it stands for.
+- A number written beside a machine number becomes one, by the rule above. Other moves are explicit: `approx(e)` gives a `MachineReal`, `exact(f)` the rational it stands for.
 - Sets of a stated size, such as `Int32` and `Float32`, can follow the same pattern later. Unsigned ones with
   wrapping arithmetic really are rings, and can be domains.
 
