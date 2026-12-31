@@ -1,0 +1,138 @@
+module io.github.edadma.surd
+@tests
+
+// Sums against sums and products, and products against products. See `docs/interactions.md`.
+
+@test("pair S1: S1 S2; S2: S2")
+pair_sum_flatten_collect()
+    pair("3*(x + 2*y - 5) - (x + 6*y - 4)", "2*x - 11", "{-11; 2 x}")
+
+@test("pair S1: S3; S2: S3")
+pair_sum_flatten_undefined()
+    pair("(y/x + z) - (y/x - z)", "2*z + 0*x^(-1)", "{0; 2 z, 0 [1; x^-1]}")
+    pair("(y/u + z) - (y/u - z)", "2*z", "[2; z^1]")
+
+@test("pair S3: S3 S4")
+pair_sum_undefined_twice()
+    pair("(1/x + 1/y) - (1/x + 1/y)", "0*x^(-1)*y^(-1)", "[0; x^-1, y^-1]")
+    pair("(1/u + 1/b) - (1/u + 1/b)", "0", "0")
+
+@test("pair S1: S4; S2: S4; S4: S4")
+pair_sum_collapse()
+    pair("(x + 3) - 3", "x", "x")
+    pair("2*(x + y) - 2*y", "2*x", "[2; x^1]")
+    pair("((x + 7) - 7) - x", "0", "0")
+
+@test("pair S1: S5; S2: S5; S4: S5")
+pair_sum_zero_added() = pair("(3/2 + x) + 0 + (-3/2)", "x", "x")
+
+@test("pair S3: S5; S5: S5")
+pair_sum_zeros()
+    pair("0 + y + (1/x - 1/x) + 0", "y + 0*x^(-1)", "{0; 1 y, 0 [1; x^-1]}")
+    pair("0 + 0 + 0", "0", "0")
+
+@test("pair S1: P1 P2")
+pair_sum_nested_numbers() = pair("y + 5*(1/5*(3*(x + 2)))", "3*x + y + 6", "{6; 3 x, 1 y}")
+
+@test("pair S2: P2; S4: P2")
+pair_sum_scaled_sums() = pair("3*(x + 2) + 2*(x - 3)", "5*x", "[5; x^1]")
+
+@test("pair S1: P3; S2: P3")
+pair_sum_zero_product()
+    pair("(x + 1) + 0*(y + 1/z) + 4", "x + 0*z^(-1) + 5", "{5; 1 x, 0 [1; z^-1]}")
+
+@test("pair S3: P3")
+pair_sum_part_held()
+    pair("0*(1/x + y) + 5*z/x", "5*x^(-1)*z", "[5; x^-1, z^1]")
+    pair("0*(1/x + y) + 5*z/y", "5*y^(-1)*z + 0*x^(-1)", "{0; 5 [1; y^-1, z^1], 0 [1; x^-1]}")
+
+@test("pair S2: P4")
+pair_sum_alike_by_combining()
+    pair("x*x^2 + 2*x^3", "3*x^3", "[3; x^3]")
+    pair("x^2*x^(-1) + x", "x^2*x^(-1) + x", "{0; 1 [1; x^2, x^-1], 1 x}")
+
+@test("pair S1: P4 P5 P6; S4: P4 P5 P6; S2: P6; P2: P4 P5 P6; P4: P5; P5: P6")
+pair_sum_number_out_and_in()
+    pair("(4*x + 6)*u*u^(-1) - 4*x", "6", "6")
+    pair("(4*x + 6)*y*y^(-1) - 4*x", "-4*x + 2*y*y^(-1)*(2*x + 3)", "{0; -4 x, 2 [1; y^1, y^-1, {3; 2 x}^1]}")
+
+@test("pair S2: P5")
+pair_sum_alike_by_content() = pair("(2*x + 2)*y - 2*(x + 1)*y + z", "z", "z")
+
+@test("pair S2: P1")
+pair_sum_alike_by_flattening() = pair("2*(3*x) - 5*x", "x", "x")
+
+@test("pair S3: P1 P4 P6")
+pair_sum_cancelled_products()
+    pair("(x*(1/x))*y - y*(x*x^(-1))", "0*x^(-1)", "[0; x^-1]")
+    pair("(u*(1/u))*y - y*(u*u^(-1))", "0", "0")
+
+@test("pair S3: P5")
+pair_sum_cancelled_content() = pair("(2/x + 2)*y - 2*(1/x + 1)*y", "0*x^(-1)", "[0; x^-1]")
+
+@test("pair S3: P2")
+pair_sum_cancelled_scaled() = pair("2*(1/x + y) - 2*y - 2/x", "0*x^(-1)", "[0; x^-1]")
+
+@test("pair S4: P1")
+pair_sum_of_one_multiplied() = pair("(x*y + 0)*(x*3)", "3*x^2*y", "[3; x^2, y^1]")
+
+@test("pair S4: P3; S5: P3")
+pair_sum_of_one_beside_zero()
+    pair("(0*z + 3*y)*y", "3*y^2", "[3; y^2]")
+    pair("(0/z + 3*y)*y", "3*y*(y + 0*z^(-1))", "[3; y^1, {0; 1 y, 0 [1; z^-1]}^1]")
+
+@test("pair S5: P1 P2 P4 P5 P6")
+pair_zero_added_to_products()
+    val s = new_store()
+
+    is(expr(s, "(2*x + 2)*y*x^2*x^(-1)"), "2*x^2*x^(-1)*y*(x + 1)", "[2; x^2, x^-1, y^1, {1; 1 x}^1]")
+    pair("(2*x + 2)*y*x^2*x^(-1) + 0", "2*x^2*x^(-1)*y*(x + 1)", "[2; x^2, x^-1, y^1, {1; 1 x}^1]")
+    pair("0 + 3*(x + 1)", "3*x + 3", "{3; 3 x}")
+
+@test("pair P1: P1 P4")
+pair_product_flatten() = pair("(2*x)*((3*y)*(x*5))", "30*x^2*y", "[30; x^2, y^1]")
+
+@test("pair P1: P2; P2: P2")
+pair_product_numbers_and_sum() = pair("-3*(2*(x - 5/6))", "-6*x + 5", "{5; -6 x}")
+
+@test("pair P1: P3")
+pair_product_zero_deep() = pair("0*(x*(y*(1/z)))", "0*z^(-1)", "[0; z^-1]")
+
+@test("pair P1: P5; P4: P5")
+pair_product_contents() = pair("(x*(2*y + 2))*((3*y + 3)*x)", "6*x^2*(y + 1)^2", "[6; x^2, {1; 1 y}^2]")
+
+@test("pair P1: P6")
+pair_product_of_one() = pair("(1/3*x)*3", "x", "x")
+
+@test("pair P2: P3")
+pair_product_zero_sum()
+    pair("0*(3*(1/x + 2))", "0*x^(-1)", "[0; x^-1]")
+    pair("0*(3*(x + 2))", "0", "0")
+
+@test("pair P3: P3")
+pair_product_zeros() = pair("(0/x)*(0/y)*(0/x)", "0*x^(-1)*y^(-1)", "[0; x^-1, y^-1]")
+
+@test("pair P3: P4")
+pair_product_zero_combining()
+    pair("0*x^2*x^(-3)", "0*x^(-1)", "[0; x^-1]")
+    pair("0*u^2*u^(-3)", "0", "0")
+
+@test("pair P3: P5")
+pair_product_zero_content() = pair("0*(2/x + 4)*y", "0*x^(-1)", "[0; x^-1]")
+
+@test("pair P3: P6")
+pair_product_zero_alone()
+    pair("0*b", "0", "0")
+    pair("0*1/x", "0*x^(-1)", "[0; x^-1]")
+
+@test("pair P4: P4 P6")
+pair_product_combining_to_one()
+    pair("b^(1/2)*b^(1/3)*b^(1/6)", "b", "b")
+    pair("x^(1/2)*x^(1/3)*x^(1/6)", "x^(1/2)*x^(1/3)*x^(1/6)", "[1; x^1/2, x^1/3, x^1/6]")
+
+@test("pair P5: P5")
+pair_product_two_contents()
+    pair("(-2*x + 4)*(-3*x + 6)*(5*y - 10)", "30*(x - 2)^2*(y - 2)", "[30; {-2; 1 x}^2, {-2; 1 y}^1]")
+
+@test("pair P6: P6")
+pair_product_of_nothing() = pair("u*u^(-1)*(b*b^(-1))", "1", "1")

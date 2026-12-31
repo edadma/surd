@@ -1,0 +1,121 @@
+module io.github.edadma.surd
+@tests
+
+import sh.sysl.dal.Number
+import sysl.buf.{Buf, buf}
+
+// What the tests of `docs/interactions.md` share. Each of those tests is named by the first column of the rows
+// it covers.
+
+// The operands of nested sums, those taken away with their signs turned.
+private addends(t: &Tree, out: *Buf[&Tree])
+    *t match
+        Plus(a, b) ->
+            addends(a, out)
+            addends(b, out)
+        Minus(a, b) ->
+            addends(a, out)
+            out.push(Neg(b))
+        _ -> out.push(t)
+
+// The operands of nested products, those divided by to the power -1.
+private multiplicands(t: &Tree, out: *Buf[&Tree])
+    *t match
+        Times(a, b) ->
+            multiplicands(a, out)
+            multiplicands(b, out)
+        Over(a, b) ->
+            multiplicands(a, out)
+            out.push(To(b, Whole(Number.Int(-1))))
+        _ -> out.push(t)
+
+// The same operands of every sum and product, in another order and another grouping.
+turned(m: *Maker, t: &Tree) -> &Tree = *t match
+    Plus(_, _) | Minus(_, _) ->
+        var xs: Buf[&Tree] = buf()
+
+        addends(t, &xs)
+        regrouped(m, true, &xs)
+    Times(_, _) | Over(_, _) ->
+        var xs: Buf[&Tree] = buf()
+
+        multiplicands(t, &xs)
+        regrouped(m, false, &xs)
+    Neg(a) -> Neg(turned(m, a))
+    To(a, b) -> To(turned(m, a), turned(m, b))
+    Of(f, args) ->
+        var own: Buf[&Tree] = buf()
+
+        for a in args do own.push(turned(m, a))
+
+        Of(f, own)
+    _ -> t
+
+// Joins two at a time, picked at random, until there is one left.
+private regrouped(m: *Maker, adds: bool, xs: *Buf[&Tree]) -> &Tree
+    for i in 0..<xs.len() do xs[i] = turned(m, xs[i])
+
+    while xs.len() > 1
+        val a = xs.remove(m.below(xs.len()))
+        val b = xs.remove(m.below(xs.len()))
+
+        xs.push(if adds then Plus(a, b) else Times(a, b))
+
+    xs[0]
+
+// What was written gives this, whole, and so do its operands in twelve other orders and groupings.
+pair(input: string, printed: string, structure: string)
+    val s = new_store()
+    val t = read(input)
+    var m = maker(0x9e3779b97f4a7c15)
+
+    gives(s, input, printed, structure)
+
+    for _ in 0..<12
+        val other = turned(&m, t)
+
+        assert_eq(shape(unwrapped(built(s, other), tree_text(other))), structure, tree_text(other) + ", for " + input)
+
+// What was written stays exactly as it is.
+stays(input: string, structure: string) = pair(input, input, structure)
+
+// Exactly these questions are answered "known", in any order and grouping of what was written.
+pair_knows(input: string, what: string)
+    val s = new_store()
+    val t = read(input)
+    var m = maker(0x94d049bb133111eb)
+
+    knows(s, input, what)
+
+    for _ in 0..<12
+        val other = turned(&m, t)
+
+        assert_eq(known(unwrapped(built(s, other), tree_text(other))), what, tree_text(other) + ", for " + input)
+
+// `input` with `v` for `name` is this, as building the replaced tree is, and what it was made from is unchanged.
+pair_subst(input: string, name: string, v: string, printed: string, structure: string)
+    val s = new_store()
+    val e = expr(s, input)
+    val value = expr(s, v)
+    val before = shape(e)
+    val what = input + " with " + v + " for " + name
+    val got = unwrapped(s.subst(e, sym(s, name), value), what)
+    val replaced = swapped(read(input), name, read(v))
+
+    is(got, printed, structure)
+    assert_eq(shape(unwrapped(built(s, replaced), what)), structure, "built after " + what)
+    assert_eq(shape(e), before, "afterwards, " + input)
+    assert_eq(shape(value), shape(expr(s, v)), "afterwards, " + v)
+    agrees(replaced, got, what)
+
+// A text with a name in every place that `#` marks.
+filled(pattern: string, name: string) -> string
+    var out = ""
+    var from: usize = 0
+
+    for at in 0..<pattern.len
+        if pattern[at] == u8('#')
+            out = out + pattern[from..<at] + name
+            from = at + 1
+
+    out + pattern[from..<pattern.len]
