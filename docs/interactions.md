@@ -5,7 +5,8 @@ with the result the rules give, or the reason the two cannot interact.
 
 **The test of a row is named by the row's first column**: that of `S1: S1 S2; S2: S2` is `pair S1: S1 S2; S2: S2`.
 A row without a test of its own says where it is tested. The tests are in `pairs_sums_tests.sysl`,
-`pairs_powers_tests.sysl`, `pairs_known_tests.sysl`, `pairs_uses_tests.sysl` and `pairs_generated_tests.sysl`. Those
+`pairs_powers_tests.sysl`, `pairs_known_tests.sysl`, `pairs_uses_tests.sysl`, `pairs_equal_tests.sysl` and
+`pairs_generated_tests.sysl`. Those
 of rules against rules also build the operands in twelve other orders and groupings, compare the value at ten
 points, and read the printed text back.
 
@@ -128,7 +129,7 @@ Symbols in the cases: `x y z` are `Real`, `p q` `Positive`, `w` `Negative`, `g` 
 | P3: W2 | `0^3*x^(-1)`; `0^0*x^(-1)` | `0*x^(-1)`; `x^(-1)` |
 | P5: W2 | `(6*x + 4)^(-2)`; `(-3*x + 6)^3` | `1/4*(3*x + 2)^(-2)`; `-27*(x - 2)^3` |
 | P1: W3; P2: W3 | `2*(3*(2^(1/2)*(x + 1)))` | `6*(x + 1)*2^(1/2)` |
-| P4: W3 | `2^(1/2)*2^(1/3)`; `(-2)^(1/2)*(-2)^(1/2)` | `2^(5/6)`; `(-2)^(1/2)*(-2)^(1/2)` |
+| P4: W3 | `2^(1/2)*2^(1/3)`; `(-2)^(1/2)*(-2)^(1/2)` | `2^(5/6)`; `((-2)^(1/2))^2` |
 | P3: W3 | `0*2^(1/2)`; `0*(-2)^(1/2)` | `0`; `0*(-2)^(1/2)` |
 | P5: W3 | `(2*x + 2)*2^(1/2)` | `2*(x + 1)*2^(1/2)` |
 | P6: W3 | `1^(1/2)*x`; `1^(1/y)*x` | `x`; `x*1^(y^(-1))` |
@@ -319,7 +320,7 @@ Each row gives every answer of the six that is known; the rest are not.
 | Y: S1 S4 S5 P1 P2 P5 P6 | none of these asks what is known | cannot interact |
 | Y: W2 W7 | these are of numbers | cannot interact |
 | Y: S2 | `x` in `Real` plus `x` in `Positive` | two terms, `x + x` |
-| Y: S3 P3 P4 U | `0*s^(-1)`, `s^2*s^(-1)`, `s^(1/2)*s^(1/2)` for `s` in each of the eight sets | `0`, `s` for `NonZero Positive Negative PositiveInteger`; `s` for `Positive PositiveInteger`; else both stay |
+| Y: S3 P3 P4 U | `0*s^(-1)`, `s^2*s^(-1)`, `s^(1/2)*s^(1/2)`, `s^z*s^z`, `s^n*s^(2*n)`, `s^n*s^(-n)` for `s` in each of the eight sets | `0`, `s` for `NonZero Positive Negative PositiveInteger`, else both stay; `s`, `s^(2*z)` for `Positive PositiveInteger`, else a square; `s^(3*n)` for all; `1` for the same two, else both stay |
 | Y: W1 W5 | `(s^(-1))^0`, `(s^(-1))^(-1)`, `(s^(1/2))^2` for each set | `1`, `s` for the same four; `s` for the two; else they stay |
 | Y: W3 | `1^s` for each set | `1` |
 | Y: W4 | `(2*s)^(3/2)` for each set | `2*s*(2*s)^(1/2)` for the two; else stays |
@@ -350,12 +351,40 @@ The tests are those of `pairs_uses_tests.sysl` whose names begin with `three rul
 | S3 P5 W2 | `(-3/x + 0*log(y))^3`: the sign is that of the first term whose coefficient is not 0 | `-27*(0*log(y) + x^(-1))^3` |
 | P5 W4 P4 | `(2*p + 2)^(-1/2)*(2*p + 2)^(1/2)*(p + 1)` | `p + 1` |
 | W4 P4 P2 | `2^(1/2)*(x + 1)*2^(1/2)` | `2*x + 2` |
-| P4 W5 P6 | `(u^2)^(1/2)*u^3*(u^2)^(1/2)`; with `x` | `u^5`; three factors |
+| P4 W5 P6 | `(u^2)^(1/2)*u^3*(u^2)^(1/2)`; with `x` | `u^5`; `x^3*((x^2)^(1/2))^2` |
 | P4 W6 P5 | `(p*q)^(1/2)*(p*q)^(3/2)*(2*p + 2*q)` | `2*p^2*q^2*(p + q)` |
 | W4 with a negative number | `(-w + 1)^(3/2)` | `-(-w + 1)^(1/2)*(w - 1)` |
 | W4 P4 U | `0*(2^(1/x - 1/2)*2^(-1/x))` | `0*x^(-1)` |
 | W5 before W4, P5 | `(p^x)^(y + 3/2)`; `(u^2)^(y + 3/2)` | `p^(1/2*x*(2*y + 3))`; `u^2*(u^2)^(y + 1/2)` |
 | W4 S4 P4 | `2^(x + 3/2)*2^(1/2 - x)` | `4` |
+
+## Equal factors
+
+Equal factors made one power (Products 4), and known integer exponents that are positive multiples, against every
+feature. The tests are those of `pairs_equal_tests.sysl`, named `equal factors:` and the first column.
+
+| With | Case | Result |
+|---|---|---|
+| S1 S2 S4 | `y^z*y^z + 2*(y^z)^2`; `3*(x^n*x^n - 5) - x^(2*n)`; `(y^z*y^z + 3) - 3`; `y^z*y^z + y^z` | `3*(y^z)^2`; `2*x^(2*n) - 15`; `(y^z)^2`; stays a sum |
+| S3 | `y^z*y^z - (y^z)^2`; `x^n*x^n - x^(2*n)`, alone, with `7*x^n`, with `7*x^(-n)`; with `v` | `0*y^z`; `0*x^n`; `7*x^n`; `7*x^(-n) + 0*x^n`; `0` |
+| S5 | `y^z*y^z + 0` | `(y^z)^2` |
+| P1 | `(-2*y^z)*(3*(x*y^z))` | `-6*x*(y^z)^2` |
+| P2 P5 | `3*(x + 1)*(y^z*y^z)`; `(2*x + 2)^y*(2*x + 2)^y*(3*x + 3)`; `(2*x + 2)^y*(x + 1)^y` | `3*(x + 1)*(y^z)^2`; `3*(x + 1)*((2*x + 2)^y)^2`; stays |
+| P3 U | `0*y^z*y^z`; `0*x^n*x^(2*n)`; `0*x^n*x^(-2*n)`; `0*(x^(2*n) + 1/x + x^(5*n))`; `0*(y^z*y^z + 1/x)^3`; `0*(y^z)^(-3)*(y^z)^(-4)` | `0*y^z`; `0*x^n`; `0*x^(-n)*x^n`; `0*x^n*x^(-1)`; `0*x^(-1)*y^z`; `0*(y^z)^(-1)` |
+| P4 | `x^(1/2)*x^2*x^n*x^(1/2)*x^n*x^5`; `x^(1/2)*x*x^(3/2)` | `x^(2*n)*x^7*(x^(1/2))^2`; stays |
+| P6 | equal factors not known to combine otherwise never come to 1 or to nothing | cannot interact |
+| W1 | `(y^z*y^z)^1`, `^0`; `(p^z*p^z)^0` | `(y^z)^2`; `(y^z)^0`; `1` |
+| W2 W3 W4 | `(-3)^x*(-3)^2*(-3)^x`, and with `3`; `(-2)^(3/2)` twice, and `2^(3/2)` | `9*((-3)^x)^2`, `9*3^(2*x)`; `((-2)^(3/2))^2`, `8` |
+| W5 | `y^z*y^z` to the `3`, `-1`, `1/2`, and to the `x` twice; `(x^n*x^n)^2` | `(y^z)^6`, `(y^z)^(-2)`, `((y^z)^2)^(1/2)`, `(((y^z)^2)^x)^2`; `x^(4*n)` |
+| W6 | `(y^z*x)^2*y^z`; `(x^n*y)^3*x^(-n)`; `(x*y)^z*(x*y)^z` | `x^2*(y^z)^3`; `x^(-n)*x^(3*n)*y^3`; `((x*y)^z)^2` |
+| W7 | `(y^z)^H*(y^z)^H`; `(3^(1/2)*y^z)^H` | `(y^z)^(2*H)`; refused |
+| K | `y^z*y^z`; `x^n*x^n`; `v^n*v^n`; `p^z*p^z` | nothing; nothing; nonzero, defined; positive, nonnegative, nonzero, defined |
+| O E T | `y^z*y^(1/2)*x*y^z*y^2`; `-(y^z*y^z)/3`; `y^z*y^z` beside `(y^z)^2`, `y^(2*z)` and `y^z` | `x*y^2*y^(1/2)*(y^z)^2`; `-1/3*(y^z)^2`; the same as the first only |
+| B | `y^z*y^z` with `p` and `x^(-1)` for `y`, and `n`, `-3` and `1/2` for `z`; `y^z*y^x*3`, `x` is `z`; `(x + y^z)*(x + y^z)`, `x` is `0`; `y^n*y^(3*j)`, `j` is `n`, and `-n`; `x^n*x^(2*n)`, `x` is `-2` | `p^(2*z)`, `((x^(-1))^z)^2`, `y^(2*n)`, `y^(-6)`, `(y^(1/2))^2`; `3*(y^z)^2`; `(y^z)^2`; `y^(4*n)`, `y^(-3*n)*y^n`; `(-2)^(3*n)` |
+| R | `(y^z*y^z - (y^z)^2)^(-1)`; `y^(-1/2)*y^(-1/2)` and `y^(1/2)*y^(1/2)`, `y` is `0` | *division by zero*, twice; `(0^(1/2))^2` |
+| C | an expression built with a collection after each step, among generated ones | tested by `generated trees: collecting between every two steps` |
+| F | `f(x)^y*f(x)^y*f(x)`; `f(y^z*y^z)*f((y^z)^2)`; `f(x)^y*f(z)^y` | `f(x)*(f(x)^y)^2`; `f((y^z)^2)^2`; stays |
+| Y | each of the eight sets | tested by `pair Y: S3 P3 P4 U` |
 
 ## Generated
 
@@ -364,14 +393,15 @@ The tests are those of `pairs_uses_tests.sysl` whose names begin with `three rul
 | any order, any grouping | sums, products, powers and calls nested, symbols of every set |
 | built again from its own parts | the same expression |
 | the value | that of the tree, at ten points |
-| substituting and building | the value of building the tree after substituting in it, for values known to be in the symbol's set; the same structure too, but for the five shapes below |
-| two substitutions | agree in either order when neither value holds the other symbol, but for the same five |
+| substituting and building | the value of building the tree after substituting in it, for values known to be in the symbol's set; the same structure too, but for the four shapes below |
+| two substitutions | agree in either order when neither value holds the other symbol, but for the same four |
+| equal factors | no product has one twice |
 | what is known | never false at exact points of the symbols' sets |
 | the order | antisymmetric, transitive, equal exactly when `same` |
 | printed text | differs for different expressions |
 | collecting | changes nothing |
 
-Five things have more than one form, and which one is reached depends on what was known when. The smallest examples
+Four things have more than one form, and which one is reached depends on what was known when. The smallest examples
 are the test `subst: the structure may differ from that of the replaced tree`:
 
 | Written | Put in | Substituted in the expression | Built from the replaced tree |
@@ -379,5 +409,4 @@ are the test `subst: the structure may differ from that of the replaced tree`:
 | `(p^2)^(1/2)` | `2*p` for `p` | `2*p` | `(4*p^2)^(1/2)` |
 | `(0*v^(1/z))^0` | `p` for `v` | `p^(0*z^(-1))` | `(z^(-1))^0` |
 | `p^(1/z)*p^(1/2)` | `1` for `p` | `1^(z^(-1) + 1/2)` | `1^(z^(-1))` |
-| `(x + y^z)*(x + y^z)` | `0` for `x` | `(y^z)^2` | `y^z*y^z` |
 | `(x^(-1)*y^(-1))^(-1)` | `x` for `y` | `(x^(-1))^(-2)` | `(x^(-2))^(-1)` |

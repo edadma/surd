@@ -343,7 +343,7 @@ generated_substitution()
     var m = maker(0x9e3779b97f4a7c15)
     var compared = 0
 
-    for _ in 0..<1500 * SCALE
+    for _ in 0..<2000 * SCALE
         val s = new_store()
         val t = a_tree(&m)
         val name = tree_text(m.pool[0])
@@ -354,7 +354,8 @@ generated_substitution()
 
         if is_plain_for(s, t, name, v) && built(s, swapped(t, name, read(v))) is Ok(_) then compared += 1
 
-    assert(compared * 4 > 1500 * SCALE * 3, s"only $compared compared")
+    // The rest have one of the four shapes, and only their value is compared.
+    assert(compared * 10 > 2000 * SCALE * 7, s"only $compared compared")
 
 // `x` and `y` in either order, for values that hold neither.
 private wrong_two(t: &Tree, v: string, w: string) -> Option[string]

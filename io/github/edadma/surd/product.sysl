@@ -82,8 +82,8 @@ impl Store
     // - two known integer powers whose exponents are positive multiples of one another, or both 0. At a base of
     //   0 both are defined, or neither is, and so is their product.
     //
-    // A power that is not known to be an integer one of a known positive base is itself what is taken, once: `y^z`
-    // is `y^z` to the 1, and `(y^z)^3` is `y^z` to the 3.
+    // Where the base is not known positive, a power whose exponent is not known to be an integer is itself what is
+    // taken, once: `y^z` is `y^z` to the 1, and `(y^z)^3` is `y^z` to the 3.
     private power_of(*self, f: Factor) -> Result[Power, Error]
         val known = facts_of(f.base)
 
