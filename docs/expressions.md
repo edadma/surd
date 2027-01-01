@@ -103,7 +103,8 @@ What is 0 wherever it is defined still says where that is, by the parts of it th
    is `4*2^(x + 1/2)`.
 4. `(b^m)^n` is `b^(m*n)` when `b` is known positive, or when `n` is a literal integer, `m` is a known integer,
    and one of these holds: `n` is positive; `m` is known nonnegative; `b` is known nonzero. Otherwise it stays:
-   `(x^(-1))^(-1)` is undefined at 0 and `x` is not, and `(x^(-1))^0` is not `1`.
+   `(x^(-1))^(-1)` is undefined at 0 and `x` is not, and `(x^(-1))^0` is not `1`. This goes before rule 3: with
+   `b` positive, `(b^x)^(y + 3/2)` is `b^(1/2*x*(2*y + 3))`, with nothing split off.
 5. A product to a literal integer power is distributed: `(2*x*y)^3` is `8*x^3*y^3`. A sum is not.
 6. A result too large to compute is refused, never a crash.
 

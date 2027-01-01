@@ -231,7 +231,7 @@ Each row gives every answer of the six that is known; the rest are not.
 | O: rules | tested by every case in the tables above, each built in other orders and groupings | one result |
 | O: P4 | `x^(-1)*x^(1/3)*x^2`; `x^(1/2)*x*x^y`; `v^(1/2)*v^2*v^(-1/3)*v^3`: factors that stay beside each other are in order | `x^2*x^(1/3)*x^(-1)`; `x^y*x*x^(1/2)`; `v^5*v^(1/2)*v^(-1/3)` |
 | O: K | the answers for `-w`, `g`, `2` added, and for `w`, `-3`, `p` multiplied, in every order | one set of answers |
-| O: O | terms in a sum that is a factor in a term in a sum: `z*(b + a)^2 + a*(z + y)^3`, by degree 1, 1 | `a*(y + z)^3 + z*(a + b)^2` |
+| O: O | terms in a sum that is a factor in a term in a sum: `z*(b + a)^2 + a*(z + y)^3`; `(x + x*f(x) + x*f(y)*f(x))^2` | `a*(y + z)^3 + z*(a + b)^2`; `(x*f(x)*f(y) + x*f(x) + x)^2` |
 | O: E | neither of two is before the other exactly when they are the same | generated |
 | O: T | `1 + 1/x + x^y + f(x) + x^2*y + (x + 1)^5` | `x^2*y + x^y + f(x) + (x + 1)^5 + x^(-1) + 1` |
 | E: rules | tested by every case, each compared with its result written out part by part | same |
@@ -354,6 +354,7 @@ The tests are those of `pairs_uses_tests.sysl` whose names begin with `three rul
 | P4 W6 P5 | `(p*q)^(1/2)*(p*q)^(3/2)*(2*p + 2*q)` | `2*p^2*q^2*(p + q)` |
 | W4 with a negative number | `(-w + 1)^(3/2)` | `-(-w + 1)^(1/2)*(w - 1)` |
 | W4 P4 U | `0*(2^(1/x - 1/2)*2^(-1/x))` | `0*x^(-1)` |
+| W5 before W4, P5 | `(p^x)^(y + 3/2)`; `(u^2)^(y + 3/2)` | `p^(1/2*x*(2*y + 3))`; `u^2*(u^2)^(y + 1/2)` |
 | W4 S4 P4 | `2^(x + 3/2)*2^(1/2 - x)` | `4` |
 
 ## Generated
