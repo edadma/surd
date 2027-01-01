@@ -78,6 +78,7 @@ filled_factors()
     // Before what fills it; where another part has its piece; and after a way that failed.
     answers(s, "?a*f(?a)*?r", "15*x*y*f(3*x)", ["a = 3*x; r = 5*y"])
     no_match(s, "?c^3*f(?b)*?b*?r", "x^3*f(x^3)*y")
+    no_match(s, "?c^3*f(?b)*?b*?r", "x^3*f(x^3)*y*z")
     answers(s, "f(?a)*?a*?r", "15*x*f(2)*f(3)", ["a = 3; r = 5*x*f(2)"])
 
     // A part that builds 1 has no piece to be there.
