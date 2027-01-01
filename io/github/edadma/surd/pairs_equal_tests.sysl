@@ -1,0 +1,130 @@
+module io.github.edadma.surd
+@tests
+
+// Equal factors made one power, against every other feature. Each test is named by the first column of its row in
+// the section "Equal factors" of `docs/interactions.md`.
+
+@test("equal factors: S1 S2 S4")
+equal_in_sums()
+    pair("y^z*y^z + 2*(y^z)^2", "3*(y^z)^2", "[3; [1; y^z]^2]")
+    pair("3*(x^i*x^i - 5) - x^(2*i)", "2*x^(2*i) - 15", "{-15; 2 [1; x^[2; i^1]]}")
+    pair("(y^z*y^z + 3) - 3", "(y^z)^2", "[1; [1; y^z]^2]")
+    pair("y^z*y^z + y^z", "y^z + (y^z)^2", "{0; 1 [1; y^z], 1 [1; [1; y^z]^2]}")
+
+@test("equal factors: S3")
+equal_cancelled()
+    pair("y^z*y^z - (y^z)^2", "0*y^z", "[0; y^z]")
+    pair("x^i*x^i - x^(2*i)", "0*x^i", "[0; x^i]")
+    pair("x^i*x^i - x^(2*i) + 7*x^i", "7*x^i", "[7; x^i]")
+    pair("x^i*x^i - x^(2*i) + 7*x^(-i)", "7*x^(-i) + 0*x^i", "{0; 7 [1; x^[-1; i^1]], 0 [1; x^i]}")
+    pair("a^i*a^i - a^(2*i)", "0", "0")
+
+@test("equal factors: S5")
+equal_and_nothing_added() = pair("y^z*y^z + 0", "(y^z)^2", "[1; [1; y^z]^2]")
+
+@test("equal factors: P1")
+equal_in_products() = pair("(-2*y^z)*(3*(x*y^z))", "-6*x*(y^z)^2", "[-6; x^1, [1; y^z]^2]")
+
+@test("equal factors: P2 P5")
+equal_beside_sums()
+    pair("3*(x + 1)*(y^z*y^z)", "3*(x + 1)*(y^z)^2", "[3; {1; 1 x}^1, [1; y^z]^2]")
+    pair("(2*x + 2)^y*(2*x + 2)^y*(3*x + 3)", "3*(x + 1)*((2*x + 2)^y)^2", "[3; {1; 1 x}^1, [1; {2; 2 x}^y]^2]")
+    pair("(2*x + 2)^y*(x + 1)^y", "(x + 1)^y*(2*x + 2)^y", "[1; {1; 1 x}^y, {2; 2 x}^y]")
+
+@test("equal factors: P3 U")
+equal_times_zero()
+    pair("0*y^z*y^z", "0*y^z", "[0; y^z]")
+    pair("0*x^i*x^(2*i)", "0*x^i", "[0; x^i]")
+    pair("0*x^i*x^(-2*i)", "0*x^(-i)*x^i", "[0; x^[-1; i^1], x^i]")
+    pair("0*(x^(2*i) + 1/x + x^(5*i))", "0*x^i*x^(-1)", "[0; x^i, x^-1]")
+    pair("0*(y^z*y^z + 1/x)^3", "0*x^(-1)*y^z", "[0; x^-1, y^z]")
+    pair("0*(y^z)^(-3)*(y^z)^(-4)", "0*(y^z)^(-1)", "[0; [1; y^z]^-1]")
+
+@test("equal factors: P4")
+equal_beside_same_base()
+    pair("x^(1/2)*x^2*x^i*x^(1/2)*x^i*x^5", "x^(2*i)*x^7*(x^(1/2))^2", "[1; x^[2; i^1], x^7, [1; x^1/2]^2]")
+    pair("x^(1/2)*x*x^(3/2)", "x^(3/2)*x*x^(1/2)", "[1; x^3/2, x^1, x^1/2]")
+
+@test("equal factors: W1")
+equal_to_one_and_zero()
+    pair("(y^z*y^z)^1", "(y^z)^2", "[1; [1; y^z]^2]")
+    pair("(y^z*y^z)^0", "(y^z)^0", "[1; [1; y^z]^0]")
+    pair("(b^z*b^z)^0", "1", "1")
+
+@test("equal factors: W2 W3 W4")
+equal_powers_of_numbers()
+    pair("(-3)^x*(-3)^2*(-3)^x", "9*((-3)^x)^2", "[9; [1; -3^x]^2]")
+    pair("3^x*3^2*3^x", "9*3^(2*x)", "[9; 3^[2; x^1]]")
+    pair("(-2)^(3/2)*(-2)^(3/2)", "((-2)^(3/2))^2", "[1; [1; -2^3/2]^2]")
+    pair("2^(3/2)*2^(3/2)", "8", "8")
+
+@test("equal factors: W5")
+equal_powers_of_powers()
+    pair("(y^z*y^z)^3", "(y^z)^6", "[1; [1; y^z]^6]")
+    pair("(x^i*x^i)^2", "x^(4*i)", "[1; x^[4; i^1]]")
+    pair("(y^z*y^z)^(-1)", "(y^z)^(-2)", "[1; [1; y^z]^-2]")
+    pair("(y^z*y^z)^(1/2)", "((y^z)^2)^(1/2)", "[1; [1; [1; y^z]^2]^1/2]")
+    pair("(y^z*y^z)^x*(y^z*y^z)^x", "(((y^z)^2)^x)^2", "[1; [1; [1; [1; y^z]^2]^x]^2]")
+
+@test("equal factors: W6")
+equal_distributed()
+    pair("(y^z*x)^2*y^z", "x^2*(y^z)^3", "[1; x^2, [1; y^z]^3]")
+    pair("(x^i*y)^3*x^(-i)", "x^(-i)*x^(3*i)*y^3", "[1; x^[-1; i^1], x^[3; i^1], y^3]")
+    pair("(x*y)^z*(x*y)^z", "((x*y)^z)^2", "[1; [1; [1; x^1, y^1]^z]^2]")
+
+@test("equal factors: W7")
+equal_too_large()
+    val s = new_store()
+
+    gives_unvalued(s, "(y^z)^1000000000000000000000000000000*(y^z)^1000000000000000000000000000000",
+                   "(y^z)^2000000000000000000000000000000", "[1; [1; y^z]^big 2000000000000000000000000000000]")
+    refuses(s, "(3^(1/2)*y^z)^1000000000000000000000000000000", "result too large")
+
+@test("equal factors: K")
+equal_known()
+    pair_knows("y^z*y^z", "nothing")
+    pair_knows("x^i*x^i", "nothing")
+    pair_knows("a^i*a^i", "defined nonzero")
+    pair_knows("b^z*b^z", "defined positive nonnegative nonzero")
+
+@test("equal factors: O E T")
+equal_in_order()
+    val s = new_store()
+
+    pair("y^z*y^(1/2)*x*y^z*y^2", "x*y^2*y^(1/2)*(y^z)^2", "[1; x^1, y^2, y^1/2, [1; y^z]^2]")
+    pair("-(y^z*y^z)/3", "-1/3*(y^z)^2", "[-1/3; [1; y^z]^2]")
+    assert(same(expr(s, "y^z*y^z"), expr(s, "(y^z)^2")), "a square")
+    differ(s, "y^z*y^z", "y^(2*z)")
+    differ(s, "x^(1/2)*x^(1/2)", "x")
+    differ(s, "y^z*y^z", "y^z")
+
+@test("equal factors: B")
+equal_substituted()
+    pair_subst("y^z*y^z", "y", "b", "b^(2*z)", "[1; b^[2; z^1]]")
+    pair_subst("y^z*y^z", "z", "i", "y^(2*i)", "[1; y^[2; i^1]]")
+    pair_subst("y^z*y^z", "z", "-3", "y^(-6)", "[1; y^-6]")
+    pair_subst("y^z*y^z", "z", "1/2", "(y^(1/2))^2", "[1; [1; y^1/2]^2]")
+    pair_subst("y^z*y^z", "y", "x^(-1)", "((x^(-1))^z)^2", "[1; [1; [1; x^-1]^z]^2]")
+    pair_subst("y^z*y^x*3", "x", "z", "3*(y^z)^2", "[3; [1; y^z]^2]")
+    pair_subst("(x + y^z)*(x + y^z)", "x", "0", "(y^z)^2", "[1; [1; y^z]^2]")
+    pair_subst("y^i*y^(3*j)", "j", "i", "y^(4*i)", "[1; y^[4; i^1]]")
+    pair_subst("y^i*y^(3*j)", "j", "-i", "y^(-3*i)*y^i", "[1; y^[-3; i^1], y^i]")
+    pair_subst("x^i*x^(2*i)", "x", "-2", "(-2)^(3*i)", "[1; -2^[3; i^1]]")
+
+@test("equal factors: R")
+equal_refused()
+    val s = new_store()
+
+    refuses(s, "(y^z*y^z - (y^z)^2)^(-1)", "division by zero")
+    assert_eq(unwrapped_error(s.subst(expr(s, "y^(-1/2)*y^(-1/2)"), sym(s, "y"), num(s, "0"))), "division by zero")
+    pair_subst("y^(1/2)*y^(1/2)", "y", "0", "(0^(1/2))^2", "[1; [1; 0^1/2]^2]")
+
+private unwrapped_error(r: Result[Expr, Error]) -> string = r match
+    Ok(e) -> "not refused: " + text(e)
+    Err(e) -> e.describe()
+
+@test("equal factors: F")
+equal_calls()
+    pair("f(x)^y*f(x)^y*f(x)", "f(x)*(f(x)^y)^2", "[1; f(x)^1, [1; f(x)^y]^2]")
+    pair("f(y^z*y^z)*f((y^z)^2)", "f((y^z)^2)^2", "[1; f([1; [1; y^z]^2])^2]")
+    pair("f(x)^y*f(z)^y", "f(x)^y*f(z)^y", "[1; f(x)^y, f(z)^y]")

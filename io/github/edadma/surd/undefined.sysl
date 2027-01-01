@@ -14,34 +14,42 @@ import sysl.slices
 // The set of a sum or a product is that of everything it is made of, and combining like terms or
 // factors never changes it. That is what makes `0` times something the same however it was put together.
 
-// Adds the undefined parts of every expression in `work` to `out`, in no order and perhaps more than once. An
-// expression known to be defined has none. `work` is empty afterwards.
-//
-// - A power to a positive integer, or to 0, is undefined where its base is.
-// - A power to a negative integer is taken as the power to -1.
-// - A power of a known positive base is undefined where its exponent is.
-// - Any other power, and a call, is a part itself.
-//
-// An object that many things are made of is looked at once, so the time is that of the objects there are and
-// not of the ways to them.
-private[surd] undefined_parts(work: *Buf[Expr], out: *Buf[Factor])
-    var seen: Set[usize] = set()
+impl Store
+    // Adds the undefined parts of every expression in `work` to `out`, in no order and perhaps more than once. An
+    // expression known to be defined has none. `work` is empty afterwards.
+    //
+    // - A power to a positive integer, or to 0, is undefined where its base is.
+    // - A power to any other known integer is undefined where the power to a positive multiple of it is, so it is
+    //   taken as the least of those: one to a negative integer as the power to -1.
+    // - A power of a known positive base is undefined where its exponent is.
+    // - Any other power, and a call, is a part itself.
+    //
+    // An object that many things are made of is looked at once, so the time is that of the objects there are and
+    // not of the ways to them.
+    private[surd] undefined_parts(*self, work: *Buf[Expr], out: *Buf[Factor]) -> Result[(), Error]
+        var seen: Set[usize] = set()
 
-    while work.pop() is Some(x)
-        if known_defined(x) || !seen.add(address(x)) then continue
+        while work.pop() is Some(x)
+            if known_defined(x) || !seen.add(address(x)) then continue
 
-        x match
-            Sum(p) -> for t in p.terms do work.push(t.body)
-            Prod(p) -> for f in p.factors do undefined_factor(f, out, work)
-            _ -> out.push(Factor(x, Int(1)))
+            x match
+                Sum(p) -> for t in p.terms do work.push(t.body)
+                Prod(p) -> for f in p.factors do self.undefined_factor(f, out, work)?
+                _ -> out.push(Factor(x, Int(1)))
 
-// Adds what a factor says to `out`, or to `work` the expression that is undefined where it is.
-private[surd] undefined_factor(f: Factor, out: *Buf[Factor], work: *Buf[Expr])
-    if power_facts(f.base, f.exp).defined then return
+        Ok(())
 
-    integer_of(f.exp) match
-        Some(n) -> if dal.sign(n) < 0 then out.push(Factor(f.base, Int(-1))) else work.push(f.base)
-        None -> if known_positive(f.base) then work.push(f.exp) else out.push(f)
+    // Adds what a factor says to `out`, or to `work` the expression that is undefined where it is.
+    private[surd] undefined_factor(*self, f: Factor, out: *Buf[Factor], work: *Buf[Expr]) -> Result[(), Error]
+        if power_facts(f.base, f.exp).defined then return Ok(())
+
+        if known_positive(f.base) then work.push(f.exp)
+        elif integer_of(f.exp).is_some() && known_nonnegative(f.exp) then work.push(f.base)
+        elif known_integer(f.exp) then out.push(Factor(f.base, self.direction(f.exp)?))
+        else out.push(f)
+
+        Ok(())
+end Store
 
 // `parts` in order, each once, without those in `held`.
 private[surd] settled_parts(parts: Buf[Factor], held: Buf[Factor]) -> Buf[Factor]

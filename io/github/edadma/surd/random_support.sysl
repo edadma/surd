@@ -6,10 +6,12 @@ import sysl.buf.{Buf, buf}
 // Trees made at random from a seed, the same every time.
 //
 // They are made to meet: a case draws its bases from a pool of three, so that the operands of one sum or
-// product share them, and its exponents from those the rules tell apart.
+// product share them, and its exponents from those the rules tell apart. Half the exponents are of a pool of two,
+// which are not literal integers, or are a number times one of them, so that one power comes up again and again.
 struct Maker
     state: u64
     pool: Buf[&Tree]
+    exponents: Buf[&Tree]
 
     // A number from 0 to `n - 1`.
     below(*self, n: usize) -> usize
@@ -44,12 +46,28 @@ struct Maker
 
         for _ in 0..<3 do self.pool.push(self.base())
 
+        self.exponents = buf()
+        self.exponents.push(self.one_of(["i", "n", "i*j", "2*i - 4", "i + 1", "-n"]))
+        self.exponents.push(self.one_of(["y", "1/2", "-2/3", "x - 3/2", "1/z", "1/2*i", "y*n"]))
+
     shared(*self) -> &Tree = self.pool[self.below(self.pool.len())]
+
+    shared_exponent(*self) -> &Tree
+        val exponent = self.exponents[self.below(2)]
+
+        if self.below(3) == 0 then Times(self.one_of(["2", "3", "-1", "-2", "1/2"]), exponent) else exponent
 
     power(*self) -> &Tree
         val base = self.shared()
 
-        if self.below(3) == 0 then base else To(base, self.exponent())
+        self.below(6) match
+            0 | 1 -> base
+            2 | 3 -> To(base, self.exponent())
+            4 -> To(base, self.shared_exponent())
+            _ ->
+                val power = To(base, self.shared_exponent())
+
+                if self.below(3) == 0 then To(power, self.one_of(["2", "3", "4", "2", "-1"])) else power
 
     operand(*self) -> &Tree = self.below(12) match
         0 -> self.number()
@@ -64,7 +82,7 @@ struct Maker
         _ -> self.power()
 end Maker
 
-maker(seed: u64) -> Maker = Maker(seed, buf())
+maker(seed: u64) -> Maker = Maker(seed, buf(), buf())
 
 tree_text(t: &Tree) -> string = *t match
     Whole(n) -> sh.sysl.dal.to_string(n)

@@ -78,6 +78,33 @@ multiplies_whole_parts()
 multiplies_unlike()
     any_way(false, ["x^2", "x^(-1)", "x^3", "x^(-4)"], "x^5*x^(-5)", "[1; x^5, x^-5]")
 
+@test("any grouping: equal powers, multiplied")
+multiplies_equal_powers()
+    any_way(false, ["y^z", "y^z", "y^z"], "(y^z)^3", "[1; [1; y^z]^3]")
+    any_way(false, ["y^z", "(y^z)^(-1)", "y^z", "(y^z)^2"], "(y^z)^4*(y^z)^(-1)", "[1; [1; y^z]^4, [1; y^z]^-1]")
+    any_way(false, ["x^(1/2)", "x^3", "x^(1/2)", "x^(1/2)"], "x^3*(x^(1/2))^3", "[1; x^3, [1; x^1/2]^3]")
+    any_way(false, ["(2*x + 2)^y", "x + 1", "2", "(2*x + 2)^y"], "2*(x + 1)*((2*x + 2)^y)^2",
+            "[2; {1; 1 x}^1, [1; {2; 2 x}^y]^2]")
+
+@test("any grouping: integer powers whose exponents are multiples, multiplied")
+multiplies_multiples()
+    any_way(false, ["x^i", "x^i", "x^(-i)", "x"], "x^(-i)*x^(2*i)*x", "[1; x^[-1; i^1], x^[2; i^1], x^1]")
+    any_way(false, ["a^i", "a^(-2)", "a^(2*i)", "a^5"], "a^(3*i)*a^3", "[1; a^[3; i^1], a^3]")
+    any_way(false, ["(-2)^i", "(-2)^(-i)", "(-2)^(3*i)", "-8"], "-8*(-2)^(-i)*(-2)^(4*i)",
+            "[-8; -2^[-1; i^1], -2^[4; i^1]]")
+
+@test("any grouping: 0 and equal powers, multiplied")
+multiplies_zero_powers()
+    any_way(false, ["0", "x^i", "x^i"], "0*x^i", "[0; x^i]")
+    any_way(false, ["0", "x^(-i)", "x^(3*i)", "x^(-5*i)"], "0*x^(-i)*x^i", "[0; x^[-1; i^1], x^i]")
+    any_way(false, ["0", "y^z", "y^z", "(y^z)^(-2)"], "0*y^z*(y^z)^(-1)", "[0; y^z, [1; y^z]^-1]")
+
+@test("any grouping: powers of multiples that cancel, added")
+adds_multiple_powers()
+    any_way(true, ["x^(2*i)", "x^i", "-x^(2*i)"], "x^i", "[1; x^i]")
+    any_way(true, ["x^(2*i)", "x^(-i)", "-x^(2*i)", "5*x^(-i)"], "6*x^(-i) + 0*x^i",
+            "{0; 6 [1; x^[-1; i^1]], 0 [1; x^i]}")
+
 @test("different operands do not come to the same")
 different_operands()
     val s = new_store()

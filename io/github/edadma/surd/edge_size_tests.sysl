@@ -71,6 +71,36 @@ edge_many_alike()
     is(total, "20000*x", "[20000; x^1]")
     is(product, "x^20000", "[1; x^20000]")
 
+@test("edge size: one power many times, at once and one at a time")
+edge_many_equal_powers()
+    val s = new_store()
+    val p = expr(s, "y^z")
+    var ps: Buf[Expr] = buf()
+    var product = num(s, "1")
+
+    for _ in 0..<MANY
+        ps.push(p)
+        product = times(s, p, product)
+
+    is(product_of(s, ps.view()), "(y^z)^20000", "[1; [1; y^z]^20000]")
+    is(product, "(y^z)^20000", "[1; [1; y^z]^20000]")
+
+@test("edge size: many different powers of one base, each twice")
+edge_many_powers_twice()
+    val s = new_store()
+    val n: usize = 5000
+    val x = sym(s, "x")
+
+    for set in [NumberSet.Integer, NumberSet.Real]
+        var ps: Buf[Expr] = buf()
+
+        for v in many_symbols(s, n, set) do ps.push(to_the(s, x, v))
+        for p in reversed(ps.view()) do ps.push(p)
+
+        assert_eq(text(product_of(s, shuffled(ps.view()).view())),
+                  joined(n, "*", i -> if set == NumberSet.Integer then "x^(2*" + many_name(i) + ")"
+                                      else "(x^" + many_name(i) + ")^2"))
+
 @test("edge size: many terms and factors one at a time are those at once")
 edge_one_at_a_time()
     val s = new_store()

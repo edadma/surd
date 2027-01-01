@@ -52,11 +52,11 @@ impl Store
         var zeros: Buf[Factor] = buf()
         var held: Buf[Factor] = buf()
 
-        undefined_parts(&gone, &zeros)
+        self.undefined_parts(&gone, &zeros)?
 
         if zeros.is_empty() then return Ok(out)
 
-        undefined_parts(&left, &held)
+        self.undefined_parts(&left, &held)?
 
         val parts = settled_parts(zeros, held)
 

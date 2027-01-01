@@ -7,6 +7,19 @@ import sysl.slices
 
 // Building a product.
 
+// The factor `whole` as the power `times` of the factor `of`, and the kind of exponent `times` is.
+private struct Power
+    whole: Factor
+    of: Factor
+    kind: Expr
+    times: Expr
+
+// Orders powers so that those that combine, and no others, compare 0.
+private order_powers(a: Power, b: Power) -> int
+    val c = order_factors(a.of, b.of)
+
+    if c != 0 then c else order(a.kind, b.kind)
+
 impl Store
     // The product of all of `xs`.
     product(*self, xs: []const Expr) -> Result[Expr, Error]
@@ -32,28 +45,66 @@ impl Store
     private settle(*self, coef: Number, factors: Buf[Factor]) -> Result[Expr, Error]
         if is_int(coef, 0) then return self.nothing_times(factors.view())
 
-        var sorted = factors
+        var powers: Buf[Power] = buf()
 
-        slices.sort_by(sorted.view_mut(), (a, b) -> order_factors(a, b) < 0)
+        for f in factors do powers.push(self.power_of(f)?)
+
+        slices.sort_by(powers.view_mut(), (a, b) -> order_powers(a, b) < 0)
 
         var total = coef
         var next: Buf[Factor] = buf()
         var at: usize = 0
         var combined = false
 
-        while at < sorted.len()
+        while at < powers.len()
             var end = at + 1
 
-            while end < sorted.len() && order_bases(sorted[at].base, sorted[end].base) == 0 do end += 1
+            while end < powers.len() && order_powers(powers[at], powers[end]) == 0 do end += 1
 
-            for x in self.combine(sorted.view()[at..<end], &next)?
-                total = self.gather_factors(total, x, &next)?
+            if end == at + 1 then next.push(powers[at].whole)
+            else
+                total = self.gather_factors(total, self.joined(powers.view()[at..<end])?, &next)?
                 combined = true
 
             at = end
 
-        if combined then self.settle(total, next) else self.finish_product(total, sorted)
+        if combined then return self.settle(total, next)
+
+        slices.sort_by(next.view_mut(), (a, b) -> order_factors(a, b) < 0)
+        self.finish_product(total, next)
     end settle
+
+    // What a factor is a power of, and the kind of exponent it has. Two factors combine exactly where both are
+    // the same, since adding their exponents then changes nothing about where they are defined:
+    //
+    // - any two powers of a known positive base;
+    // - two literal integer powers of a known nonzero base;
+    // - two known integer powers whose exponents are positive multiples of one another, or both 0. At a base of
+    //   0 both are defined, or neither is, and so is their product.
+    //
+    // A power that is not known to be an integer one of a known positive base is itself what is taken, once: `y^z`
+    // is `y^z` to the 1, and `(y^z)^3` is `y^z` to the 3.
+    private power_of(*self, f: Factor) -> Result[Power, Error]
+        val known = facts_of(f.base)
+
+        if known.positive then return Ok(Power(f, Factor(f.base, Int(1)), Int(1), f.exp))
+        if !known_integer(f.exp) then return Ok(Power(f, f, Int(1), Int(1)))
+
+        val kind = if known.nonzero && integer_of(f.exp).is_some() then Int(1) else self.direction(f.exp)?
+
+        nested_power(f.base) match
+            Some(g) -> if !known_integer(g.exp) then return Ok(Power(f, g, kind, f.exp))
+            None -> ()
+
+        Ok(Power(f, Factor(f.base, Int(1)), kind, f.exp))
+
+    // The product of powers of one thing that combine: it to the sum of their exponents.
+    private joined(*self, powers: []const Power) -> Result[Expr, Error]
+        var exponents: Buf[Expr] = buf()
+
+        for p in powers do exponents.push(p.times)
+
+        self.power(self.power(powers[0].of.base, powers[0].of.exp)?, self.sum(exponents.view())?)
 
     // The product of factors in order that do not combine. A number alone with a sum multiplies through.
     private finish_product(*self, coef: Number, factors: Buf[Factor]) -> Result[Expr, Error]
@@ -69,9 +120,9 @@ impl Store
         var parts: Buf[Factor] = buf()
         var work: Buf[Expr] = buf()
 
-        for f in factors do undefined_factor(f, &parts, &work)
+        for f in factors do self.undefined_factor(f, &parts, &work)?
 
-        undefined_parts(&work, &parts)
+        self.undefined_parts(&work, &parts)?
         self.box_product(Number.Int(0), settled_parts(parts, buf()))
 
     // Adds the factors of `e` to `factors`, and answers the coefficient times that of `e`. A sum gives its
@@ -90,42 +141,4 @@ impl Store
         _ ->
             factors.push(Factor(e, Int(1)))
             Ok(coef)
-
-    // Combines factors with one base where that changes nothing about where they are defined. Those
-    // left as they are go to `out`, in the order they were in where that is all of them; the powers made by
-    // adding exponents are the answer.
-    private combine(*self, group: []const Factor, out: *Buf[Factor]) -> Result[Buf[Expr], Error]
-        var made: Buf[Expr] = buf()
-
-        if group.len == 1
-            out.push(group[0])
-            return Ok(made)
-
-        val known = facts_of(group[0].base)
-        var kept: Buf[Factor] = buf()
-        var all: Buf[Factor] = buf()
-        var ups: Buf[Factor] = buf()
-        var downs: Buf[Factor] = buf()
-
-        for f in group
-            val sign = integer_of(f.exp) match
-                Some(n) -> dal.sign(n)
-                None -> 0
-
-            if known.positive || known.nonzero && integer_of(f.exp).is_some() then all.push(f)
-            elif sign > 0 then ups.push(f)
-            elif sign < 0 then downs.push(f)
-            else kept.push(f)
-
-        for part in [all, ups, downs]
-            if part.len() == 1 then kept.push(part[0])
-            elif part.len() > 1
-                var exponents: Buf[Expr] = buf()
-
-                for f in part do exponents.push(f.exp)
-
-                made.push(self.power(group[0].base, self.sum(exponents.view())?)?)
-
-        out.extend(if made.len() == 0 then group else kept.view())
-        Ok(made)
 end Store

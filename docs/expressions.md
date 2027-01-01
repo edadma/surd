@@ -70,10 +70,15 @@ integer power has the sign of the product it stands for. So `x^(-3)` is known ne
    stay, with coefficient 0: with `b` positive, `0 * b^(1/y + 2)` is `0*y^(-1)`, and `0 * (1/x + 1/y)` is
    `0*x^(-1)*y^(-1)`.
 4. Factors with the same base combine when that changes nothing about where they are defined:
-   - literal integer exponents that are both positive, or both negative, add;
+   - known integer exponents add when each is a positive multiple of the other, or both are 0: `x^2 * x^5` is
+     `x^7`, and with `n` an integer `x^(2*n) * x^n` is `x^(3*n)`;
    - any literal integer exponents add when the base is known nonzero;
    - any exponents add when the base is known positive.
-   Otherwise both factors stay, so `x^2 * x^(-1)` keeps two factors.
+
+   Where the base is not known positive, a power whose exponent is not known to be an integer is a base itself,
+   taken once: `y^z * y^z` is `(y^z)^2`, and that times `y^z` is `(y^z)^3`. So **equal factors are always one
+   power**. Otherwise both factors stay: `x^2 * x^(-1)`, `x * x^n`, `x^n * x^(-n)`, `y^z * y^(-z)` and
+   `x^(1/2) * x^(3/2)` keep two.
 5. **A sum to a literal integer power, as one of several factors or to a power other than 1, has its number taken
    out.** The number is the greatest that leaves whole coefficients with no common factor, with the sign that
    makes the first term positive. The constant counts as the last term, and a term of coefficient 0 does not
@@ -89,6 +94,9 @@ What is 0 wherever it is defined still says where that is, by the parts of it th
 - Those of a sum or a product are those of all its terms or factors.
 - Those of a power to 0 or a positive literal integer are those of its base.
 - A power to a negative literal integer is one part, the base to the `-1`: `0 * x^(-5)` is `0*x^(-1)`.
+- Of a base not known positive, a power to any other known integer that is not literal is one part, to the exponent
+  without the positive number that can be taken out of it: with `n` an integer, `0 * x^(2*n)` is `0*x^n`, and
+  `0 * x^(-4*n - 6)` is `0*x^(-2*n - 3)`.
 - Those of any other power of a known positive base are those of the exponent.
 - Any other power, and a call, is a part itself.
 
@@ -177,3 +185,6 @@ way of grouping them is accepted. These are the cases that depend on more than o
 | `0`, `b^(1/y)`, `b^(1/y)` multiplied, `b` positive | `0*y^(-1)` |
 | `0`, `1/x + 1/y`, `z`, `1/z` multiplied | `0*x^(-1)*y^(-1)*z^(-1)` |
 | `1/(x*y)`, `-1/(x*y)`, `1/x`, `z` added | `z + x^(-1) + 0*y^(-1)` |
+| `y^z`, `y^z`, `y^z` multiplied | `(y^z)^3` |
+| `x^n`, `x^n`, `x^(-n)`, `x` multiplied, `n` an integer | `x^(-n)*x^(2*n)*x` |
+| `0`, `x^n`, `x^n` multiplied, `n` an integer | `0*x^n` |

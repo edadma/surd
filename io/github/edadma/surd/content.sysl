@@ -51,4 +51,16 @@ impl Store
     // A sum with its content `c` taken out.
     private[surd] without_content(*self, p: *SumObj, c: Number) -> Result[Expr, Error] =
         self.scale_sum(raise_number(c, Number.Int(-1))?, p)
+
+    // What the positive multiples of an exponent have in common: itself over the size of the number that can be
+    // taken out of it. That of a literal is its sign, and that of `-4*i - 6` is `-2*i - 3`.
+    private[surd] direction(*self, exp: Expr) -> Result[Expr, Error] = exp match
+        Int(n) -> Ok(Int(dal.sign(Number.Int(n))))
+        Num(p) -> Ok(Int(dal.sign(p.n)))
+        Prod(p) -> self.box_product(Number.Int(dal.sign(p.coef)), p.factors)
+        Sum(p) ->
+            val c = content(p)?
+
+            self.without_content(p, multiply_numbers(Number.Int(dal.sign(c)), c)?)
+        _ -> Ok(exp)
 end Store
