@@ -3,7 +3,7 @@ module io.github.edadma.surd
 import sh.sysl.dal
 import sh.sysl.dal.Number
 import sysl.buf.{Buf, buf}
-import sysl.container.{Map, map}
+import sysl.container.{Heap as Queue, Map, heap as queue, map}
 
 // How to match a pattern: a list of steps, done one after another.
 //
@@ -100,25 +100,43 @@ private[surd] struct Plan
     // The register of the filled pattern, in a plan for filling.
     result: int
 
-// The expressions a pattern is made of, each object once, with the holes first, and what each is a part of. A node is
-// open until every hole in it is filled.
+// The expressions a pattern is made of, each object once, with the holes first, and what has still to be filled in each.
+//
+// **What has to be filled is kept in counters,** which only go down. A counter that comes to 0 takes one from each that it
+// tells, so filling a hole costs no more than what it changes, and all of them together no more than the pattern is long.
+// Each node has the four that `Tally` names, and a sum or a product has some of its own besides.
 private[surd] struct Graph
     at: Map[usize, int]
     nodes: Buf[Expr]
-    above: Buf[Buf[int]]
-    open: Buf[int]
+    counts: Buf[int]
+    tells: Buf[Buf[usize]]
     holes: usize
 
     // The holes that stand for functions, by their names with the `?`.
     functions: Map[string, int]
 
     // Whether the pattern `e`, which this is the graph of, is not the hole and has no part that is.
-    lost(self, hole: usize, e: Expr) -> bool = self.above[hole].is_empty() && !same(e, self.nodes[hole])
+    lost(self, hole: usize, e: Expr) -> bool = self.tells[counter(hole, Tally.Open)].is_empty() && !same(e, self.nodes[hole])
 
-private add_node(g: *Graph, e: Expr)
-    g.nodes.push(e)
-    g.above.push(buf())
-    g.open.push(0)
+private enum Tally
+    // The parts with holes to fill. A hole counts itself.
+    Open
+
+    // The factors that are holes to fill, with the exponent 1. Of a hole, it is not kept.
+    Plain
+
+    // The holes to fill with a number in front or a literal power, and the parts that have any.
+    Divided
+
+    // The parts in which a sum or a product has two parts with holes to fill, and 1 if this is one itself.
+    Shared
+
+// Where the counter of a node is.
+private counter(node: usize, tally: Tally) -> usize = 4 * node + (tally match
+    Tally.Open -> 0
+    Tally.Plain -> 1
+    Tally.Divided -> 2
+    Tally.Shared -> 3)
 
 // Whether an expression is something other than a small integer, and so has a node.
 private has_node(e: Expr) -> bool = address(e) != 0
@@ -129,8 +147,7 @@ private[surd] graph_of(e: Expr, holes: Buf[HoleInfo], symbols: Buf[Expr]) -> Gra
     var work: Buf[Expr] = buf()
 
     for i in 0..<holes.len()
-        add_node(&g, symbols[i])
-        g.open[i] = 1
+        g.nodes.push(symbols[i])
 
         if holes[i].is_function then g.functions.put("?" + holes[i].name, int(i)) else g.at.put(address(symbols[i]), int(i))
 
@@ -151,28 +168,91 @@ private[surd] graph_of(e: Expr, holes: Buf[HoleInfo], symbols: Buf[Expr]) -> Gra
 
         work.truncate(before)
 
-        val n = int(g.nodes.len())
+        g.at.put(address(x), int(g.nodes.len()))
+        g.nodes.push(x)
 
-        g.at.put(address(x), n)
-        add_node(&g, x)
-
-        for part in parts_of(x)
-            if has_node(part) then note_part(&g, g.at.get(address(part)).unwrap(), n)
-
-        x match
-            Call(p) ->
-                g.functions.get(p.name) match
-                    Some(f) -> note_part(&g, f, n)
-                    None -> ()
-            _ -> ()
+    for _ in 0..<4 * g.nodes.len() do g.new_counter()
+    for i in 0..<holes.len() do g.counts[counter(i, Tally.Open)] = 1
+    for n in holes.len()..<g.nodes.len() do g.count_open(n)
 
     g
 end graph_of
 
-private note_part(g: *Graph, part: int, whole: int)
-    if g.open[usize(part)] > 0
-        g.above[usize(part)].push(whole)
-        g.open[usize(whole)] = g.open[usize(whole)] + 1
+impl Graph
+    private new_counter(*self) -> usize
+        self.counts.push(0)
+        self.tells.push(buf())
+        self.counts.len() - 1
+
+    // Counts `part` in `whole`, unless there is nothing left of it.
+    private counted_in(*self, part: usize, whole: usize)
+        if self.counts[part] > 0
+            self.tells[part].push(whole)
+            self.counts[whole] = self.counts[whole] + 1
+
+    // The same for what two nodes have in common, whatever the one is in the other.
+    private node_in(*self, part: Expr, n: usize)
+        if !has_node(part) then return
+
+        for tally in [Tally.Open, Tally.Divided, Tally.Shared] do self.counted_in(counter(self.node(part), tally), counter(n, tally))
+
+    // Counts a part in `whole` if it has holes to fill.
+    private open_in(*self, part: Expr, whole: usize)
+        if has_node(part) then self.counted_in(counter(self.node(part), Tally.Open), whole)
+
+    private node(*self, part: Expr) -> usize = usize(self.at.get(address(part)).unwrap())
+
+    // The counter of the holes that a number in front of this is in front of.
+    private plain(*self, part: Expr) -> usize
+        val at = self.node(part)
+
+        counter(at, if at < self.holes then Tally.Open else Tally.Plain)
+
+    // Sets the counters of a node, those of its parts being set.
+    private count_open(*self, n: usize)
+        self.nodes[n] match
+            Sum(p) ->
+                val others = self.new_counter()
+
+                for t in p.terms
+                    self.node_in(t.body, n)
+                    self.open_in(t.body, others)
+
+                    if has_node(t.body) && !is_int(t.coef, 1) then self.counted_in(self.plain(t.body), counter(n, Tally.Divided))
+
+                self.count_others(others, n)
+            Prod(p) ->
+                val others = self.new_counter()
+
+                for f in p.factors
+                    val factor = self.new_counter()
+
+                    for part in [f.base, f.exp]
+                        self.node_in(part, n)
+                        self.open_in(part, factor)
+
+                    self.counted_in(factor, others)
+
+                    if hole_symbol(f.base) && number_of(f.exp).is_some()
+                        self.counted_in(self.plain(f.base), counter(n, if is_literal(f.exp, 1) then Tally.Plain else Tally.Divided))
+
+                if !is_int(p.coef, 1) then self.counted_in(counter(n, Tally.Plain), counter(n, Tally.Divided))
+
+                self.count_others(others, n)
+            Call(p) ->
+                for part in p.args do self.node_in(part, n)
+
+                self.functions.get(p.name) match
+                    Some(f) -> self.counted_in(counter(usize(f), Tally.Open), counter(n, Tally.Open))
+                    None -> ()
+            _ -> ()
+    end count_open
+
+    // Makes the counter of the parts of a node with holes to fill that of those but one, and counts it if there are any.
+    private count_others(*self, others: usize, n: usize)
+        self.counts[others] = self.counts[others] - 1
+        self.counted_in(others, counter(n, Tally.Shared))
+end Graph
 
 // A term or factor of a pattern, with its sources. What a term has in front is `front`.
 private struct Side
@@ -181,13 +261,34 @@ private struct Side
     exp: Expr
     placed: Placed
 
+// What is still to be filled in a part of a sum or product, which says when its turn comes.
+private enum Group
+    Ready
+    Exact
+    Divided
+    Shared
+
+    // A hole, or the reciprocal of one in a product, which has no turn among these.
+    Bare
+
+private rank(g: Group) -> usize = g match
+    Group.Ready -> 0
+    Group.Exact -> 1
+    Group.Divided -> 2
+    Group.Shared -> 3
+    Group.Bare -> 4
+
 // The parts of an open sum or product, in the order written, and how far it has got.
 private struct Sharing
     pile: int
     of_sum: bool
     sides: Buf[Side]
     done: Buf[bool]
-    next: usize
+
+    // The group of each part, and the turns to come: the rank of a part's group times how many parts there are, plus its
+    // place. A part whose group has changed since has another turn, and the one here is passed over.
+    groups: Buf[Group]
+    turns: Queue[usize]
     stage: Stage
 
     // Whether what is left over is left, and not refused.
@@ -197,9 +298,7 @@ private struct Sharing
     settles: bool
 
 private enum Stage
-    Fixed
     Shaped
-    Filled
     Unders
     Holes
 
@@ -207,13 +306,19 @@ private enum Job
     Whole(e: Expr, from: Source, front: Front, sources: Buf[int])
     Share(s: &Sharing)
 
-// What is being planned. `open` and `value` go with the graph's nodes: how many parts of each are open, and the
-// register that holds what it builds, or a negative number.
+// A part of an open sum or product.
+private struct Turn
+    s: &Sharing
+    i: usize
+
+// What is being planned. `counts` goes with the graph's counters. `value` and `watched` go with its nodes: the register that
+// holds what each builds, or a negative number, and the parts of open sums and products that it is the base or exponent of.
 private struct Planner
     script: Script
     graph: Graph
-    open: Buf[int]
+    counts: Buf[int]
     value: Buf[int]
+    watched: Buf[Buf[Turn]]
     holes: Buf[HoleInfo]
     steps: Buf[Step]
     start: Buf[Expr]
@@ -221,16 +326,20 @@ private struct Planner
     jobs: Buf[Job]
 
 private planner(script: Script, graph: Graph, holes: Buf[HoleInfo]) -> Planner
-    var open: Buf[int] = buf()
+    var counts: Buf[int] = buf()
     var value: Buf[int] = buf()
+    var watched: Buf[Buf[Turn]] = buf()
     var start: Buf[Expr] = buf()
 
-    open.extend(graph.open.view())
+    counts.extend(graph.counts.view())
 
-    for i in 0..<graph.nodes.len() do value.push(if i < graph.holes then int(i) + 1 else -1)
+    for i in 0..<graph.nodes.len()
+        value.push(if i < graph.holes then int(i) + 1 else -1)
+        watched.push(buf())
+
     for _ in 0..(holes.len()) do start.push(Int(0))
 
-    Planner(script, graph, open, value, holes, buf(), start, 0, buf())
+    Planner(script, graph, counts, value, watched, holes, buf(), start, 0, buf())
 
 // Whether matching a part of an expression with this pattern is anything but matching the whole: it is a sum or
 // a product, and not a number times a hole.
@@ -288,10 +397,13 @@ impl Planner
         self.start.push(e)
         int(self.start.len()) - 1
 
-    private node(*self, e: Expr) -> usize = usize(self.graph.at.get(address(e)).unwrap())
+    private node(*self, e: Expr) -> usize = self.graph.node(e)
+
+    // Whether this counter of `e` is not at 0.
+    private has(*self, e: Expr, tally: Tally) -> bool = has_node(e) && self.counts[counter(self.node(e), tally)] > 0
 
     // Whether every hole in `e` is filled, or it has none.
-    private is_filled(*self, e: Expr) -> bool = !has_node(e) || self.open[self.node(e)] == 0
+    private is_filled(*self, e: Expr) -> bool = !self.has(e, Tally.Open)
 
     // The hole `e` is, if it is one.
     private hole_of(*self, e: Expr) -> Option[int]
@@ -299,20 +411,24 @@ impl Planner
 
         Some(int(self.node(e)))
 
-    // Notes that the hole is filled, and so perhaps what it is part of.
+    // Notes that the hole is filled, and so perhaps what it is part of, and gives the parts it changes their new turns.
     private fill(*self, hole: int)
-        var work: Buf[int] = buf()
+        var work: Buf[usize] = buf()
+        val open = counter(usize(hole), Tally.Open)
 
-        if self.open[usize(hole)] == 0 then return
+        if self.counts[open] == 0 then return
 
-        self.open[usize(hole)] = 0
-        work.push(hole)
+        self.counts[open] = 0
+        work.push(open)
 
-        while work.pop() is Some(n)
-            for up in self.graph.above[usize(n)]
-                self.open[usize(up)] = self.open[usize(up)] - 1
+        while work.pop() is Some(c)
+            for up in self.graph.tells[c]
+                self.counts[up] = self.counts[up] - 1
 
-                if self.open[usize(up)] == 0 then work.push(up)
+                if self.counts[up] == 0 then work.push(up)
+
+            if c / 4 < self.watched.len()
+                for t in self.watched[c / 4] do self.regroup(t.s, t.i)
 
     // The register of what `e` builds, its holes all being filled. What no register has yet is built.
     private filled(*self, e: Expr) -> int
@@ -328,7 +444,7 @@ impl Planner
             if self.value[n] >= 0 then continue
 
             // It has no holes.
-            if self.graph.open[n] == 0
+            if self.graph.counts[counter(n, Tally.Open)] == 0
                 self.value[n] = self.holding(x)
                 continue
 
@@ -408,7 +524,7 @@ impl Planner
 
         self.function_hole(e) match
             Some(h) ->
-                if self.open[usize(h)] == 0 then self.steps.push(OpenedSame(from.body, h, first))
+                if self.counts[counter(usize(h), Tally.Open)] == 0 then self.steps.push(OpenedSame(from.body, h, first))
                 else
                     self.steps.push(OpenedAny(from.body, h, first))
                     self.fill(h)
@@ -441,7 +557,7 @@ impl Planner
 
             self.steps.push(Constant(pile, Front(p.constant, leaves)))
 
-        self.jobs.push(Share(sharing(pile, true, sides, leaves, settles)))
+        self.jobs.push(Share(self.sharing(pile, true, sides, leaves, settles)))
         Ok(())
 
     // Opens a product, and plans sharing out its pieces.
@@ -456,22 +572,16 @@ impl Planner
 
         self.piles += 1
         self.steps.push(OpenProduct(pile, from, front))
-        self.jobs.push(Share(sharing(pile, false, sides, leaves, false)))
+        self.jobs.push(Share(self.sharing(pile, false, sides, leaves, false)))
         Ok(())
 
     // Plans the next part of an open sum or product that has to be matched inside, and comes back for the rest.
     private share(*self, s: &Sharing) -> Result[unit, Error]
         loop
             s.stage match
-                Stage.Fixed ->
-                    self.take_filled(s)
-                    s.stage = Stage.Shaped
                 Stage.Shaped ->
-                    if self.shaped(s)? then return Ok(())
+                    if self.shaped(s) then return Ok(())
 
-                    s.stage = Stage.Filled
-                Stage.Filled ->
-                    self.take_filled(s)
                     self.settle(s)
                     s.stage = Stage.Unders
                 Stage.Unders ->
@@ -483,12 +593,56 @@ impl Planner
                     return Ok(())
     end share
 
-    // The parts all of whose holes are filled: each of their pieces must be there.
-    private take_filled(*self, s: &Sharing)
-        for i in 0..<s.sides.len()
-            if !s.done[i] && self.side_filled(s.sides[i]) then self.take_side(s, i)
+    // The parts of a sum or product that has been opened, each with its turn.
+    private sharing(*self, pile: int, of_sum: bool, sides: Buf[Side], leaves: bool, settles: bool) -> &Sharing
+        val s: &Sharing = Sharing(pile, of_sum, sides, buf(), buf(), queue(), Stage.Shaped, leaves, settles)
 
-    private side_filled(*self, side: Side) -> bool = self.is_filled(side.base) && self.is_filled(side.exp)
+        for i in 0..<sides.len()
+            s.done.push(false)
+            s.groups.push(Group.Bare)
+            self.regroup(s, i)
+
+            for part in [sides[i].base, sides[i].exp]
+                if has_node(part) then self.watched[self.node(part)].push(Turn(s, i))
+
+        s
+
+    // Gives a part the turn that goes with what is now to be filled in it.
+    private regroup(*self, s: &Sharing, i: usize)
+        val g = self.group(s, s.sides[i])
+
+        if s.done[i] || g == s.groups[i] then return
+
+        s.groups[i] = g
+
+        if g != Group.Bare then s.turns.push(rank(g) * s.sides.len() + i)
+
+    private group(*self, s: &Sharing, side: Side) -> Group
+        if self.is_filled(side.base) && self.is_filled(side.exp) then return Group.Ready
+
+        val of_hole = hole_symbol(side.base)
+
+        if of_hole && (is_literal(side.exp, 1) || is_literal(side.exp, -1)) then return Group.Bare
+        if self.has(side.base, Tally.Shared) || self.has(side.exp, Tally.Shared) then return Group.Shared
+
+        // A number in front of a term is in front of each factor that is a hole.
+        val in_front = !is_int(side.front.k, 1) && self.has(side.base, Tally.Plain)
+        val power = of_hole && number_of(side.exp).is_some()
+
+        if in_front || power || self.has(side.base, Tally.Divided) || self.has(side.exp, Tally.Divided) then Group.Divided else Group.Exact
+
+    // The part whose turn is next, which is then over.
+    private next_turn(*self, s: &Sharing) -> Option[usize]
+        while s.turns.pop() is Some(turn)
+            val i = turn % s.sides.len()
+
+            if !s.done[i] && rank(s.groups[i]) == turn / s.sides.len() then return Some(i)
+
+        None
+
+    // The parts that a hole of their own sum or product has filled, once no others have a turn.
+    private take_filled(*self, s: &Sharing)
+        while self.next_turn(s) is Some(i) do self.take_side(s, i)
 
     private take_side(*self, s: &Sharing, i: usize)
         val side = s.sides[i]
@@ -507,26 +661,18 @@ impl Planner
     private settle(*self, s: &Sharing)
         if !s.of_sum then self.steps.push(Settled(s.pile))
 
-    // The next part that is neither filled nor a bare hole nor a reciprocal of one. Answers whether there was one that has to be
-    // matched inside, for which there are jobs now, and one to come back here.
-    private shaped(*self, s: &Sharing) -> Result[bool, Error]
-        while s.next < s.sides.len()
-            val i = s.next
+    // Takes the parts that are filled and those with a shape, each in its turn. Answers whether one has to be matched inside,
+    // for which there are jobs now, and one to come back here.
+    private shaped(*self, s: &Sharing) -> bool
+        while self.next_turn(s) is Some(i)
             val side = s.sides[i]
 
-            s.next = i + 1
-
-            if s.done[i] then continue
-
-            if self.side_filled(side)
+            if s.groups[i] == Group.Ready
                 self.take_side(s, i)
                 continue
 
             val hole = self.hole_of(side.base)
             val exp = integer_of(side.exp)
-
-            if hole.is_some() && is_literal(side.exp, 1) then continue
-            if hole.is_some() && is_literal(side.exp, -1) then continue
 
             s.done[i] = true
 
@@ -542,7 +688,7 @@ impl Planner
                 if settles then s.settles = false
                 self.jobs.push(Share(s))
                 self.jobs.push(Whole(side.base, Source(coef, body), side.front, side.placed.sources))
-                return Ok(true)
+                return true
 
             if hole.is_some() && exp.is_some()
                 val out = self.fresh()
@@ -558,9 +704,9 @@ impl Planner
             self.jobs.push(Share(s))
             self.jobs.push(Whole(side.exp, Source(-1, up), plain_front(), side.placed.exponents))
             self.jobs.push(Whole(side.base, Source(-1, base), plain_front(), side.placed.sources))
-            return Ok(true)
+            return true
 
-        Ok(false)
+        false
     end shaped
 
     // The reciprocals of holes: each but the last takes one piece of the denominator, and the last all of it.
@@ -608,10 +754,3 @@ impl Planner
 
         out
 end Planner
-
-private sharing(pile: int, of_sum: bool, sides: Buf[Side], leaves: bool, settles: bool) -> &Sharing
-    var done: Buf[bool] = buf()
-
-    for _ in 0..<sides.len() do done.push(false)
-
-    Sharing(pile, of_sum, sides, done, 0, Stage.Fixed, leaves, settles)

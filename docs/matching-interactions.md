@@ -188,7 +188,7 @@ and compared in every row.
 | | | W | `?a / (f(?b) * ?c)` | `x*z^(-1)*f(y)^(-1)`; `x*f(y)^(-1)` | `a = x, b = y, c = z`; none |
 | D11 | 11-13 | W | `?r + f(?a)` | `f(x) + f(y)` | `r = f(y), a = x` \| `r = f(x), a = y` |
 | D12 | 11-14 4-14 | W | `2*sin(?a) + ?r` | `6*sin(x) + 2*sin(y)` | `a = y, r = 6*sin(x)` |
-| D13 | 11-15 11-16 4-16 4-15 | W | `?b^2 * sin(?a)^2` | `sin(x)^2*sin(y)^2` | `b = sin(x), a = y` \| `b = sin(y), a = x` |
+| D13 | 11-15 11-16 4-16 4-15 | W | `?b^2 * sin(?a)^2` | `sin(x)^2*sin(y)^2` | `b = sin(y), a = x` \| `b = sin(x), a = y` |
 | D14 | 12-12 12-19 | W | `?a / (?b * ?c)` | `5/6*x*y^(-1)*z^(-2)` | `a = 5*x` with `b = 6, c = y*z^2` \| `b = y, c = 6*z^2` \| `b = z^2, c = 6*y` |
 | D15 | 12-13 1-12 | W | `?a * ?c / ?b` | `3*x*y*z^(-1)` | `a = 3, c = x*y, b = z` \| `a = x, c = 3*y, b = z` \| `a = y, c = 3*x, b = z` |
 | | 9-12 | W | `?a / ?b` | `-y^(-1)`; `1/2*x`; `y^(-1)`; `3/2`; `x*y` | `a = -1, b = y`; `a = x, b = 2`; none; none; none |
@@ -219,7 +219,7 @@ and compared in every row.
 | D32 | 14-21 9-21 | W | `?u * ?v`; `?u + ?v`; `2*?a` | `6`; `5`; `3*x` | none of them |
 | D33 | 15-15 15-19 | W | `?b^?n * ?c^?n` | `x^2*y^2`; `x^2*y^3` | `b = x, n = 2, c = y` \| `b = y, n = 2, c = x`; none |
 | | | P | `?a^?n * ?a^?m` | `x^2*x^(-1)*y^5` | `a = x, n = 2, m = -1, rest y^5` \| `a = x, n = -1, m = 2, rest y^5` |
-| D34 | 15-16 | W | `?a^2 * ?b^?n` | `x^4*y^6` | `a = x^2, b = y, n = 6` \| `a = y^3, b = x, n = 4` |
+| D34 | 15-16 | W | `?a^2 * ?b^?n` | `x^4*y^6` | `a = y^3, b = x, n = 4` \| `a = x^2, b = y, n = 6` |
 | D35 | 15-17 9-15 | P | `?b^?n` | `3*x^2*y*z^5` | `b = x, n = 2, rest 3*y*z^5` \| `b = z, n = 5, rest 3*x^2*y` |
 | | | W | `?b^?n` | `8`; `x`; `x*y`; `2*x^3`; `x + y` | none of them |
 | D36 | 15-18 | P | `?b^?n + ?r` | `3*x^2 + 6*y` | `b = x, n = 2, r = 2*y, times 3` |
@@ -262,16 +262,18 @@ and compared in every row.
 | | W | | `4*x^2 + 11*x*y + 9*y^2`; `4*x^2 - 12*x*y + 9*y^2` | none; none |
 | T9 | P | `x + ?a^2 + ?r` | `3*x + 12*y^2 + 6*z` | `a = 2*y, r = 2*z, times 3` |
 | T10 | P | `?b^?n * ?n` | `6*x^3*y^2` | `b = x, n = 3, rest 2*y^2` \| `b = y, n = 2, rest 3*x^3` |
-| T11 | P | `1/(?a*?c) - 1/(?a*?c) + sin(?b) + cos(?b)` | `0*x^(-1)*y^(-1) + 3*sin(z) + 3*cos(z) + sin(w) + cos(w)` | `a = x, c = y` with `b = w, rest 3*cos(z) + 3*sin(z)` \| `b = z, rest cos(w) + sin(w), times 3`; then the same with `a = y, c = x` |
+| T11 | P | `1/(?a*?c) - 1/(?a*?c) + sin(?b) + cos(?b)` | `0*x^(-1)*y^(-1) + 3*sin(z) + 3*cos(z) + sin(w) + cos(w)` | `b = w, rest 3*cos(z) + 3*sin(z)` with `a = x, c = y` \| `a = y, c = x`; then the same with `b = z, rest cos(w) + sin(w), times 3` |
 | T12 | P | `f(?a) - f(?a) + ?a + sin(?b)` | `0*f(2*x) + 6*x + 3*sin(y) + sin(z)`; `0*f(5) + 15 + 3*sin(y) + sin(z)`; `0*f(x + y) + 3*x + 3*y + 3*sin(y) + sin(z)`; `0*f(x + y) + 3*x + 2*y + 3*sin(y)` | `a = 2*x`; `a = 5`; `a = x + y`, each with `b = y, rest sin(z), times 3`; none |
-| T13 | P | `f(?a + ?c) - f(?a + ?c) + ?a + sin(?b)` | `0*f(x + 2*y) + 3*x + 4*y + 2*sin(w) + 3*sin(z)` | `a = x, c = 2*y, b = z, rest 4*y + 2*sin(w), times 3` \| `a = 2*y, c = x, b = w, rest 3*x + 3*sin(z), times 2` |
+| T13 | P | `f(?a + ?c) - f(?a + ?c) + ?a + sin(?b)` | `0*f(x + 2*y) + 3*x + 4*y + 2*sin(w) + 3*sin(z)` | `a = 2*y, c = x, b = w, rest 3*x + 3*sin(z), times 2` \| `a = x, c = 2*y, b = z, rest 4*y + 2*sin(w), times 3` |
 | T14 | W | `f(?n) * 2^?n * ?r` | `24*x*f(3)`; `4*x*f(y + 5/2)*2^(y + 1/2)`; `12*x*f(3)` | `n = 3, r = 3*x`; `n = y + 5/2, r = x`; none |
 | T15 | W | `f(?b) * ?r / ?b` | `3*y*f(2*x + 2)*(x + 1)^(-1)` | `b = 2*x + 2, r = 6*y` |
 | T16 | W | `-?a`; `2*?a` | `0*x^(-1) - 3`; `0*x^(-1) + 3` | `a = 0*x^(-1) + 3`; none |
 | T17 | W | `g(?a, ?a * ?b)` | `g(2*x + 2, 6*y*(x + 1))`; `g(2*x + 2, 3*y*(x + 1))` | `a = 2*x + 2, b = 3*y`; none |
 
-In T11 to T13 a part with 0 in front is matched before the multiple is known: the multiple has to be found afresh for each
-of its ways, and from a filled part whatever its value is.
+In T12 a part with 0 in front is matched before the multiple is known: the multiple has to be found from a filled part
+whatever its value is. In T11 and T13 `sin(?b)` is exact and goes first, so it says the multiple. With `h(?b + ?d)` in
+place of the parts with `?b`, which the same tests have too, the part with 0 in front goes first, and the multiple has to
+be found afresh for each of its ways.
 
 ## Generated
 

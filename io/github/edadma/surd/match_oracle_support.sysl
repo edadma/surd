@@ -468,20 +468,24 @@ private is_known_in(e: Expr, set: NumberSet) -> bool
 
     true
 
-// The parts still to match. Those of a product have exponents; the constant of a sum is a part without holes.
+// The parts still to match. Those of a product have exponents; the constant of a sum is a part without holes. `number` has
+// the multiple in it, and `written` is as the pattern has it, which is what the order goes by.
 private struct Side2
     number: Number
     base: &Sketch
     exp: &Sketch
+    written: Number
 
 private side_list(numbers: Buf[Number], parts: Buf[&Sketch], exps: Buf[&Sketch], constant: Number) -> Buf[Side2]
     var out: Buf[Side2] = buf()
     val plain: &Sketch = Exact("1")
 
     for i in 0..<parts.len()
-        out.push(Side2(if numbers.is_empty() then one() else numbers[i], parts[i], if exps.is_empty() then plain else exps[i]))
+        val number = if numbers.is_empty() then one() else numbers[i]
 
-    if !is_zero(constant) then out.push(Side2(constant, plain, plain))
+        out.push(Side2(number, parts[i], if exps.is_empty() then plain else exps[i], number))
+
+    if !is_zero(constant) then out.push(Side2(constant, plain, plain, constant))
 
     out
 
@@ -516,13 +520,159 @@ private is_exactly(p: &Sketch, n: long) -> bool = literal(p) match
     Some(m) -> dal.equal(m, Number.Int(n))
     None -> false
 
+// Whether a part is only calls of holes and of other such calls, so that it matches whatever it can build.
+private only_calls(p: &Sketch) -> bool = *p match
+    Called(_, args) ->
+        for a in args
+            if !is_open(a) && !only_calls(a) then return false
+
+        true
+    AnyCalled(_, arg) -> is_open(arg) || only_calls(arg)
+    _ -> false
+
+// What a sum or product pattern goes by when its parts are in this order: each part that is matched while some of its holes
+// are not filled, with those holes, in the order of `names`. One that is only calls is left out. Then, for a sum, the part
+// that says the multiple, if that is not only calls.
+turns_taken(p: &Sketch, order: Buf[usize], names: Buf[string], limits: Limits) -> Buf[string]
+    val (sides, of_sum) = *p match
+        Several(numbers, parts, constant) -> (side_list(numbers, parts, buf(), constant), true)
+        Joined(_, bases, exps) -> (side_list(buf(), bases, exps, zero()), false)
+        _ -> panic("a sum or a product")
+    var left: Buf[Side2] = buf()
+    var places: Buf[usize] = buf()
+    var env: Env = buf()
+    var out: Buf[string] = buf()
+    var first = true
+
+    for i in order
+        left.push(sides[i])
+        places.push(i)
+
+    while !left.is_empty()
+        val (at, kind) = next_side(left, env, of_sum, limits)
+        val side = left[at]
+        val calls = only_calls(side.base) && settled(side.exp, buf())
+        var said = s"${places[at]}:"
+
+        for n in names
+            if look(env, n).is_none() && (!settled(side.base, more_but(names, env, n)) || !settled(side.exp, more_but(names, env, n)))
+                said = said + " " + n
+
+        for n in names
+            if look(env, n).is_none() && said.contains(" " + n) then env = more(env, n, Value(Int(0)))
+
+        if kind != 1 && !calls then out.push(said)
+        if of_sum && first then out.push("first " + (if calls then "" else s"${places[at]}"))
+
+        first = false
+        left = but(left, at)
+        places = but_place(places, at)
+
+    in_text_order(out)
+end turns_taken
+
+// Every hole filled but the one called `name`.
+private more_but(names: Buf[string], env: Env, name: string) -> Env
+    var out: Env = buf()
+
+    for n in names
+        if n != name then out.push(Binding(n, Value(Int(0))))
+
+    out
+
+private but_place(places: Buf[usize], i: usize) -> Buf[usize]
+    var out: Buf[usize] = buf()
+
+    for j in 0..<places.len()
+        if j != i then out.push(places[j])
+
+    out
+
+// The same texts from the least to the greatest.
+in_text_order(texts: Buf[string]) -> Buf[string]
+    var out: Buf[string] = buf()
+
+    for t in texts
+        var at = out.len()
+
+        out.push(t)
+
+        while at > 0 && t < out[at - 1]
+            out[at] = out[at - 1]
+            at -= 1
+
+        out[at] = t
+
+    out
+
+// How many of a list of parts, each with an exponent or none, have holes not yet filled.
+private unsettled(parts: Buf[&Sketch], exps: Buf[&Sketch], env: Env) -> int
+    var n = 0
+
+    for i in 0..<parts.len()
+        if !settled(parts[i], env) || i < exps.len() && !settled(exps[i], env) then n += 1
+
+    n
+
+// "Somewhere a sum or a product has two or more parts with unfilled holes."
+private is_shared(p: &Sketch, env: Env) -> bool = *p match
+    Open(_) | Exact(_) -> false
+    Several(_, parts, _) -> unsettled(parts, buf(), env) >= 2 || any_shared(parts, env)
+    Joined(_, bases, exps) -> unsettled(bases, exps, env) >= 2 || any_shared(bases, env) || any_shared(exps, env)
+    Called(_, args) -> any_shared(args, env)
+    AnyCalled(_, arg) -> is_shared(arg, env)
+
+private any_shared(parts: Buf[&Sketch], env: Env) -> bool
+    for p in parts
+        if is_shared(p, env) then return true
+
+    false
+
+// "Somewhere a hole has a number other than 1 in front, or is to a literal power other than 1": in `p`, which has a
+// number other than 1 in front if `numbered`.
+private is_divided(p: &Sketch, numbered: bool, env: Env) -> bool = *p match
+    Open(_) -> numbered && !settled(p, env)
+    Exact(_) -> false
+    Several(numbers, parts, _) ->
+        for i in 0..<parts.len()
+            if is_divided(parts[i], !is_one(numbers[i]), env) then return true
+
+        false
+    Joined(number, bases, exps) ->
+        for i in 0..<bases.len()
+            if is_divided_power(bases[i], exps[i], numbered || !is_one(number), env) then return true
+
+        false
+    Called(_, args) ->
+        for a in args
+            if is_divided(a, false, env) then return true
+
+        false
+    AnyCalled(_, arg) -> is_divided(arg, false, env)
+
+private is_divided_power(base: &Sketch, exp: &Sketch, numbered: bool, env: Env) -> bool
+    if is_open(base) && literal(exp).is_some() then return !settled(base, env) && (numbered || !is_exactly(exp, 1))
+
+    is_divided(base, false, env) || is_divided(exp, false, env)
+
+// The group of a shaped part: 1 is exact, 2 divided and 3 shared.
+private group_of(side: Side2, env: Env, of_sum: bool) -> int
+    if is_shared(side.base, env) || is_shared(side.exp, env) then return 3
+
+    val divided = if of_sum then is_divided(side.base, !is_one(side.written), env) else is_divided_power(side.base, side.exp, false, env)
+
+    if divided then 2 else 1
+
 // Which part comes next, by the five kinds, and its kind.
 private next_side(sides: Buf[Side2], env: Env, of_sum: bool, limits: Limits) -> (usize, int)
     for i in 0..<sides.len()
         if settled(sides[i].base, env) && settled(sides[i].exp, env) then return (i, 1)
 
-    for i in 0..<sides.len()
-        if !is_open(sides[i].base) || !is_exactly(sides[i].exp, 1) && !is_exactly(sides[i].exp, -1) then return (i, 2)
+    for group in 1..3
+        for i in 0..<sides.len()
+            val shaped = !is_open(sides[i].base) || !is_exactly(sides[i].exp, 1) && !is_exactly(sides[i].exp, -1)
+
+            if shaped && group_of(sides[i], env, of_sum) == group then return (i, 2)
 
     for i in 0..<sides.len()
         if !is_exactly(sides[i].exp, 1) then return (i, 3)
@@ -797,7 +947,7 @@ end oracle_part
 private times_all(sides: Buf[Side2], m: Number) -> Buf[Side2]
     var out: Buf[Side2] = buf()
 
-    for x in sides do out.push(Side2(exact.mul(x.number, m).unwrap(), x.base, x.exp))
+    for x in sides do out.push(Side2(exact.mul(x.number, m).unwrap(), x.base, x.exp, x.written))
 
     out
 
