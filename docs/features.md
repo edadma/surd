@@ -150,6 +150,7 @@ the questions it does not name.
 | numbers by size | order of terms: two numbers | the same |
 | factors by kind | order of factors: symbols | the same |
 | the higher exponent | order of factors: of one base | the same: a later base with a higher one is later |
+| factors of one base that stay, in a product | pair O: P4 | the same: `a^2*a^3` beside `a^(1/2)` combine |
 | exponents not literal | order of factors: of exponents | the same: a literal one is later |
 | sets of one name | order of symbols | the same |
 | calls | order of calls | the same |
@@ -198,6 +199,17 @@ the questions it does not name.
 |---|---|---|
 | each row of the table, in every grouping | any grouping: nine tests | different operands do not come to the same |
 | generated sums and products | generated sums; generated products | the values are compared, so a rule that merged too much fails |
+| generated trees, nested | generated trees: any order and any grouping; built again; the value | the same: a rule that merged too much changes a value |
+| generated: what is known | generated trees: what is known is never false | the same: no two answers contradict each other |
+| generated: the order | generated trees: the order is total | the same: different expressions are neither the same nor printed alike |
+| generated: substitution | generated trees: substituting and building; two substitutions | subst: the structure may differ |
+
+## Features against each other
+
+`pairs_sums_tests.sysl`, `pairs_powers_tests.sysl`, `pairs_known_tests.sysl`, `pairs_uses_tests.sysl` and
+`pairs_generated_tests.sysl`. [`interactions.md`](interactions.md) has a row for every pair of features, and each
+test is named by the first column of its row. Beside most cases is the nearest one in which one of the two rules
+must not apply.
 
 ## The store
 

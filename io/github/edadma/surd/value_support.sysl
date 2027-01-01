@@ -73,6 +73,10 @@ private either(a: Value, b: Value) -> Option[Value] = (a, b) match
     (_, Unclaimed) -> Some(Unclaimed)
     _ -> None
 
+// A double and how far off it may be. Past what a double holds, or close to it, nothing is claimed.
+private near(x: real, off: real) -> Value =
+    if size(x) < 1.0e150 && off < 1.0e150 then Near(x, off) else Unclaimed
+
 value_sum(a: Value, b: Value) -> Value
     if either(a, b) is Some(v) then return v
 
@@ -81,7 +85,7 @@ value_sum(a: Value, b: Value) -> Value
         _ ->
             val x = as_real(a) + as_real(b)
 
-            Near(x, off_by(a) + off_by(b) + size(x) * ROUNDING)
+            near(x, off_by(a) + off_by(b) + size(x) * ROUNDING)
 
 value_product(a: Value, b: Value) -> Value
     if either(a, b) is Some(v) then return v
@@ -91,7 +95,7 @@ value_product(a: Value, b: Value) -> Value
         _ ->
             val x = as_real(a) * as_real(b)
 
-            Near(x, size(as_real(a)) * off_by(b) + size(as_real(b)) * off_by(a) + size(x) * ROUNDING)
+            near(x, size(as_real(a)) * off_by(b) + size(as_real(b)) * off_by(a) + size(x) * ROUNDING)
 
 value_power(a: Value, b: Value) -> Value
     if either(a, b) is Some(v) then return v
@@ -119,10 +123,13 @@ value_power(a: Value, b: Value) -> Value
 // exponent, as many times over as the logarithm of the base is.
 private near_power(a: Value, b: Value) -> Value
     val x = as_real(a).pow(as_real(b))
+
+    if !(size(x) > 1.0e-150) then return Unclaimed
+
     val from_base = size(as_real(b)) * off_by(a) / size(as_real(a))
     val from_exponent = size(size(as_real(a)).ln()) * off_by(b)
 
-    Near(x, size(x) * (from_base + from_exponent + ROUNDING))
+    near(x, size(x) * (from_base + from_exponent + ROUNDING))
 
 // The functions stand for made-up ones that tell their arguments apart, defined just where the real ones
 // are. Any function without a meaning of its own is undefined where its first argument is above 2.
@@ -137,6 +144,13 @@ private value_call(f: string, args: []const Value) -> Value
     if either(total, total) is Some(v) then return v
 
     val first = as_real(args[0])
+
+    // Which side of a bound a double is on cannot be told close to it.
+    if args[0] is Near(_, off)
+        val bound = if f == "log" || f == "sqrt" then 0.0 else 2.0
+
+        if size(first - bound) <= 1000.0 * off then return Unclaimed
+
     val undefined = f match
         "sin" | "cos" | "exp" -> args.len != 1
         "log" -> args.len != 1 || first <= 0.0

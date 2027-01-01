@@ -152,6 +152,10 @@ Printed text uses only `+ - * / ^`, brackets and calls, and reads back with the 
 simplify, and may be refused with *division by zero*. An `x` inside `v` is not replaced again. If `x` is not a
 symbol it is refused: *only a symbol can be substituted for*.
 
+For a `v` known to be in the set of `x`, the result has the value of what was first written with `v` in place of
+`x`. It may have another structure, since the rules ask what is known at the time: `(b^2)^(1/2)` is `b` for a
+positive `b`, so `2*b` for `b` gives `2*b`, while `((2*b)^2)^(1/2)` is `(4*b^2)^(1/2)`.
+
 ## Any order, any grouping
 
 The same operands, added or multiplied in any order and any grouping, give the same expression, wherever each

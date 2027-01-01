@@ -3,6 +3,12 @@
 Every feature of [`expressions.md`](expressions.md) against every other, and against itself. Each pair has a case
 with the result the rules give, or the reason the two cannot interact.
 
+**The test of a row is named by the row's first column**: that of `S1: S1 S2; S2: S2` is `pair S1: S1 S2; S2: S2`.
+A row without a test of its own says where it is tested. The tests are in `pairs_sums_tests.sysl`,
+`pairs_powers_tests.sysl`, `pairs_known_tests.sysl`, `pairs_uses_tests.sysl` and `pairs_generated_tests.sysl`. Those
+of rules against rules also build the operands in twelve other orders and groupings, compare the value at ten
+points, and read the printed text back.
+
 ## Features
 
 | Code | Feature |
@@ -40,7 +46,8 @@ There are 33, so 561 pairs, each feature with itself included. In the first colu
 with S2 and S1 with P1. `rules` is S1 to U, and `K` the six questions.
 
 Symbols in the cases: `x y z` are `Real`, `p q` `Positive`, `w` `Negative`, `g` `NonNegative`, `u v` `NonZero`,
-`n` `Integer`, `k` `Natural`, `m` `PositiveInteger`.
+`n` `Integer`, `k` `Natural`, `m` `PositiveInteger`. The tests use the names their helpers give the same sets: `b`,
+`c`, `d`, `e`, `u`, `a`, `i`, `n` and `k` for `p`, `q`, `w`, `g`, `u`, `v`, `n`, `k` and `m`.
 
 ## Sums with sums
 
@@ -61,7 +68,7 @@ Symbols in the cases: `x y z` are `Real`, `p q` `Positive`, `w` `Negative`, `g` 
 | S2: P2; S4: P2 | `3*(x + 2) + 2*(x - 3)` | `5*x` |
 | S1: P3; S2: P3 | `(x + 1) + 0*(y + 1/z) + 4` | `x + 0*z^(-1) + 5` |
 | S3: P3 | `0*(1/x + y) + 5*z/x`; with `5*z/y` | `5*x^(-1)*z`; `5*y^(-1)*z + 0*x^(-1)` |
-| S2: P4 | `x*x^2 + 2*x^3`; `x^2*x^(-1) + x` | `3*x^3`; `x + x^2*x^(-1)` |
+| S2: P4 | `x*x^2 + 2*x^3`; `x^2*x^(-1) + x` | `3*x^3`; `x^2*x^(-1) + x` |
 | S1: P4 P5 P6; S4: P4 P5 P6; S2: P6; P2: P4 P5 P6; P4: P5; P5: P6 | `(4*x + 6)*u*u^(-1) - 4*x`; with `y` for `u` | `6`; `-4*x + 2*y*y^(-1)*(2*x + 3)` |
 | S2: P5 | `(2*x + 2)*y - 2*(x + 1)*y + z` | `z` |
 | S2: P1 | `2*(3*x) - 5*x` | `x` |
@@ -108,7 +115,7 @@ Symbols in the cases: `x y z` are `Real`, `p q` `Positive`, `w` `Negative`, `g` 
 | S1: W6; S4: W6 | `(2*x)^2 - (4*x^2 - 3)` | `3` |
 | S2: W6 | `(2*x*y)^3 - 5*x^3*y^3` | `3*x^3*y^3` |
 | S3: W6 | `(y/x)^2 - y^2/x^2` | `0*x^(-1)` |
-| S5: W1 W2 W3 W4 W5 W6 | 0 added to `7*(x^(-1))^0*2^(x + 5/2)*(3*y)^2*(p^x)^y` | what it was |
+| S5: W1 W2 W3 W4 W5 W6 | 0 added to `7*(x^(-1))^0*(3*y)^2*(p^x)^y`, `2^(x + 5/2)*x`, `4^(1/2)` | `63*p^(x*y)*y^2*(x^(-1))^0`; `4*x*2^(x + 1/2)`; `4^(1/2)` |
 
 ## Products with powers
 
@@ -221,16 +228,16 @@ Each row gives every answer of the six that is known; the rest are not.
 
 | Pairs | Case | Result |
 |---|---|---|
-| O: rules | every case in the tables above that lists operands is built from them in every order | one result |
+| O: rules | tested by every case in the tables above, each built in other orders and groupings | one result |
+| O: P4 | `x^(-1)*x^(1/3)*x^2`; `x^(1/2)*x*x^y`; `v^(1/2)*v^2*v^(-1/3)*v^3`: factors that stay beside each other are in order | `x^2*x^(1/3)*x^(-1)`; `x^y*x*x^(1/2)`; `v^5*v^(1/2)*v^(-1/3)` |
 | O: K | the answers for `-w`, `g`, `2` added, and for `w`, `-3`, `p` multiplied, in every order | one set of answers |
 | O: O | terms in a sum that is a factor in a term in a sum: `z*(b + a)^2 + a*(z + y)^3`, by degree 1, 1 | `a*(y + z)^3 + z*(a + b)^2` |
 | O: E | neither of two is before the other exactly when they are the same | generated |
-| O: T | `1 + 1/x + x^y + f(x) + x^2*y + (x + 1)^5` | `x^2*y + x^y + f(x) + (x + 1)^5 + 1 + ...` with the terms of degree 0 in the order of their factors and `x^(-1)` after them, the constant last |
-| E: rules | every case is compared with its result written out part by part | same |
+| O: T | `1 + 1/x + x^y + f(x) + x^2*y + (x + 1)^5` | `x^2*y + x^y + f(x) + (x + 1)^5 + x^(-1) + 1` |
+| E: rules | tested by every case, each compared with its result written out part by part | same |
 | E: K | expressions that are the same have the same answers, being one structure | cannot interact |
-| E: E | `same` is reflexive, symmetric and transitive | generated |
-| E: T | expressions that are the same print the same, and different ones differently except for one name in two sets | generated |
-| T: rules | every case is compared with its result as text | equal |
+| E: E T | `same` is reflexive, symmetric and transitive; expressions that are the same print the same, and different ones differently except for one name in two sets | generated |
+| T: rules | tested by every case, each compared with its result as text | equal |
 | T: K | printing reads no answer | cannot interact |
 | T: T | a bracket inside a bracket: `(-(x + 1)^(-1/2))^y`, `((-1/2)^x)^(y^z)`, `(x^(-y))^(1/2)` | each as written, `-(x + 1)^(-1/2)` in brackets |
 
@@ -298,7 +305,7 @@ Each row gives every answer of the six that is known; the rest are not.
 | F: W6 | `(2*f(x)*y)^3` | `8*y^3*f(x)^3` |
 | F: W7 | `f(2^H)` is never built | cannot interact |
 | F: K | `sin(x)^2 + 1`; `log(p)`; `log(g)`; `sqrt(g)`; `sqrt(x)`; `log(p, p)` | positive, nonnegative, nonzero, defined; defined; none; defined; none; none |
-| F: O | `f(y) + f(x, y) + f(x) + e(z)` | `e(z) + f(x) + f(y) + f(x, y)` |
+| F: O | `f(y) + f(x, y) + f(x) + e(z)` | `e(z) + f(x) + f(x, y) + f(y)` |
 | F: E | `f(x, y)`, `f(y, x)`, `f(x)`, `g(x, y)`, and the symbol `f` | all different |
 | F: T | `f()`; `f(-x, (x + 1)^2, 1/2)`; `f(x)^(-1)` | as written |
 | F: B | `f(x, y*x)`, `x` is `3` | `f(3, 3*y)` |
@@ -333,6 +340,8 @@ Each row gives every answer of the six that is known; the rest are not.
 
 ## Where three rules meet
 
+The tests are those of `pairs_uses_tests.sysl` whose names begin with `three rules`.
+
 | Rules | Case | Result |
 |---|---|---|
 | P2 P5 W6 | `(2*(3*x + 3))^2*y` | `36*y*(x + 1)^2` |
@@ -343,7 +352,7 @@ Each row gives every answer of the six that is known; the rest are not.
 | W4 P4 P2 | `2^(1/2)*(x + 1)*2^(1/2)` | `2*x + 2` |
 | P4 W5 P6 | `(u^2)^(1/2)*u^3*(u^2)^(1/2)`; with `x` | `u^5`; three factors |
 | P4 W6 P5 | `(p*q)^(1/2)*(p*q)^(3/2)*(2*p + 2*q)` | `2*p^2*q^2*(p + q)` |
-| W4 with a negative number | `(-w + 1)^(3/2)` | `-(w - 1)*(-w + 1)^(1/2)` |
+| W4 with a negative number | `(-w + 1)^(3/2)` | `-(-w + 1)^(1/2)*(w - 1)` |
 | W4 P4 U | `0*(2^(1/x - 1/2)*2^(-1/x))` | `0*x^(-1)` |
 | W4 S4 P4 | `2^(x + 3/2)*2^(1/2 - x)` | `4` |
 
@@ -353,9 +362,21 @@ Each row gives every answer of the six that is known; the rest are not.
 |---|---|
 | any order, any grouping | sums, products, powers and calls nested, symbols of every set |
 | built again from its own parts | the same expression |
-| substituting and building | agrees with building the tree after substituting in it, for values known to be in the symbol's set |
-| two substitutions | agree in either order when neither value holds the other symbol |
+| the value | that of the tree, at ten points |
+| substituting and building | the value of building the tree after substituting in it, for values known to be in the symbol's set; the same structure too, but for the five shapes below |
+| two substitutions | agree in either order when neither value holds the other symbol, but for the same five |
 | what is known | never false at exact points of the symbols' sets |
 | the order | antisymmetric, transitive, equal exactly when `same` |
 | printed text | differs for different expressions |
 | collecting | changes nothing |
+
+Five things have more than one form, and which one is reached depends on what was known when. The smallest examples
+are the test `subst: the structure may differ from that of the replaced tree`:
+
+| Written | Put in | Substituted in the expression | Built from the replaced tree |
+|---|---|---|---|
+| `(p^2)^(1/2)` | `2*p` for `p` | `2*p` | `(4*p^2)^(1/2)` |
+| `(0*v^(1/z))^0` | `p` for `v` | `p^(0*z^(-1))` | `(z^(-1))^0` |
+| `p^(1/z)*p^(1/2)` | `1` for `p` | `1^(z^(-1) + 1/2)` | `1^(z^(-1))` |
+| `(x + y^z)*(x + y^z)` | `0` for `x` | `(y^z)^2` | `y^z*y^z` |
+| `(x^(-1)*y^(-1))^(-1)` | `x` for `y` | `(x^(-1))^(-2)` | `(x^(-2))^(-1)` |
