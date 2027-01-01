@@ -240,23 +240,89 @@ there.
 Joined conditions drop duplicates and anything already known. They are not otherwise simplified, so
 long ones are possible; see the risks.
 
-## 7. Sets (proposed)
+## 7. Sets (built in: decided; details proposed)
+
+**A set is a built-in kind of value.** Declaring `x in Real`, choosing a definition and deciding `x > 0` all rest on sets.
+What is built in is logic, which means the same in every structure: membership, one set lying inside another, and building
+sets from sets. No set knows anything of `+` or `*`; that belongs to domains.
+
+### Making one
 
 ```
-set Natural = { n in Integer | n >= 0 }     // by predicate
-set Even    = { 2k | k in Integer }         // by generation
 set Primary = { #red, #green, #blue }       // by listing
+set Natural = { n in Integer | n >= 0 }     // carved from a set, by a test
+set Even    = { 2k | k in Integer }         // by generation
 ```
 
-A set needs only a membership test, which may answer "undecided". For a set given by generation, the
-general test cannot be computed, so the set can supply its own:
+`set` names one. The braces alone are an expression, so a set can be passed, returned and kept in a list. `{}` is the empty set.
+
+**A test always carves from a set that already exists.** `{ s | s not in s }` is therefore not a set, and Russell's paradox cannot be
+written. For the same reason there is no set of all sets: sets of sets are carved from `Subsets(A)`.
+
+### Operations
+
+| Written | Is |
+|---|---|
+| `a in A`, `a not in A` | membership |
+| `A subset B`, `A == B` | every member of `A` is in `B`; each lies inside the other |
+| `A union B`, `A intersect B`, `A minus B` | sets |
+| `A cross B` | the set of pairs |
+| `Subsets(A)` | the set of sets inside `A` |
+| `size(A)` | how many members a listed set has |
+
+### Membership
+
+For a listed set, `a in A` asks whether `a` is equal to some member, so it can be undecided: with `x in Integer`,
+`x in {x, 2}` holds, and `3 in {x, 2}` is a fault. For the same reason `size({x, 2})` is a fault.
+
+For a carved set, `a` must be in the set it came from and pass the test. For a generated set the general test cannot be computed, so the set may
+supply its own:
 
 ```
 set Even = { 2k | k in Integer }
   contains(n: Integer) = n mod 2 == 0
 ```
 
-Finite sets, and sets that say how, can also be drawn from: `n <- Natural`.
+Without one, membership is a fault.
+
+### One set inside another
+
+`A subset B` cannot be worked out in general. As with comparisons (section 6), the procedure is fixed and does not search:
+
+1. They are the same set, or `A` is empty.
+2. `A` is listed: each member is tested.
+3. `A` was carved, in one step or several, from a set inside `B`.
+4. Facts say so, directly or in a chain.
+5. `A` or `B` is built with `union`, `intersect`, `minus` or `cross`: its parts are asked.
+6. The set says how, as `Interval` does.
+
+Otherwise it is undecided, and a test of it is a fault. `{ n in Integer | n > 5 }` inside `Natural` is undecided until a fact says it, obvious though
+it looks: the machine does not reason about tests.
+
+### Drawing members
+
+`n <- A` produces the members of a listed set one at a time, in a fixed order that does not depend on how the set was written. A carved set draws
+from the set it came from and keeps what passes. An infinite set can be drawn from if it, or the set it came from, says how:
+
+```
+every p <- { n in Natural | isPrime(n) } limit 10 do write(p)
+```
+
+A set that does not say how is a fault to draw from.
+
+### Sets in symbolic work
+
+A symbol may stand for a set, and operations on it stay as expressions, as `a + 1` does:
+
+```
+A, B in Subsets(Real)
+
+A union B            // stays A union B
+x in A union B       // a fault in a test: undecided
+```
+
+`Subsets(U)` is a domain, with `union`, `intersect` and `minus` as its operations. That `A union A` is `A` is a law in its library, written in Surd, and
+not something the machine knows.
 
 ## 8. Structures and domains (proposed)
 
@@ -739,7 +805,7 @@ Simplifying is a search over forms with a chosen measure. Nothing about it is bu
 | evaluation, generators, backtracking, faults | `diff`, `solve`, `integrate`, `limit` |
 | symbols, expressions, quoting | standard forms; `simplify`, `expand`, `factor` |
 | matching, unification, relations | strategies, rule sets, cost measures |
-| sets, facts, the deciding procedure | intervals and richer facts |
+| sets and their operations, facts, the deciding procedure | `Natural`, `Interval` and other particular sets; the laws of `union`; richer facts |
 | structures, domains, embeddings, as mechanisms | `Integer`, `Real` and the rest; polynomials, matrices, quotients, finite fields |
 | big integers, rationals, machine numbers | Gröbner bases, equality saturation |
 
@@ -782,7 +848,8 @@ basic equation solver and the well-known functions, and little else.
 | In | Left for later |
 |---|---|
 | exact numbers, `MachineInt`, `MachineReal`, `approx` | machine numbers of a stated size |
-| symbols in the familiar number sets, and deciding | sets defined by the program, new facts |
+| sets: listed, carved and generated, their operations, and facts | symbols that stand for sets |
+| symbols in any set, and deciding | |
 | `def` in both forms, `if`, `match`, lists, function values | modules, packages |
 | several results: `\|`, `<-`, `every`, `limit`; relations, `free`, unification | |
 | patterns, rule sets, strategies | rules added by other modules |

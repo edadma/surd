@@ -49,7 +49,7 @@ FunL's values, and these:
 |---|---|
 | `Symbol` | a name, and the set it was declared in |
 | `Expr` | a **head**, which is a function value; its **arguments**; and the **set** it is known to be in |
-| `Set` | a name, a membership function, the set it was carved from, and the facts stated of it |
+| `Set` | what kind it is, its parts, and the facts stated of it (below) |
 | `Domain` | a set with its operations, the structures it has, and its `literal` |
 | `Element` | a domain and a representation, as `Dual(Integer)(3, 1)` |
 
@@ -62,6 +62,28 @@ FunL's values, and these:
 
 Code that is quoted is the same thing: `'(if a then b else c)` is an expression whose head is `if`. So a program can build,
 match and evaluate code with what it uses for mathematics.
+
+### Sets
+
+A set is one of a few kinds, and the machine knows how to test membership in each:
+
+| Kind | Holds | `a in A` |
+|---|---|---|
+| listed | its members, without repeats, in the order of `order` | hashed look-up by `same`; failing that, `==` with each |
+| carved | the set it came from, and a test | in that set, and the test succeeds |
+| generated | an expression, and the sets its variables range over | its own `contains`, or a fault |
+| `union`, `intersect`, `minus`, `cross` | the sets it was built from | asks them |
+| `Subsets(A)` | `A` | `a subset A` |
+| domain | the domain | a comparison of two pointers, then `embed` |
+| machine kind | the kind of value, as for `MachineInt` | a look at the value's tag |
+
+- **A set may also carry functions of its own:** `contains`, how to draw from it, and how it compares with another. They are Surd code.
+- **The test is kept as an expression as well as compiled,** so a library can look at it and reason where the machine does not.
+- **Looking up by `same` comes first** because it can only say yes. Saying no needs `==` to be decided for every member.
+- **Members count as repeats only when `same`.** Whether `{x, 2}` has one member or two is unknown, so `size` is a fault there.
+- **`subset` follows the design's six steps** (design, section 7). Its answers between named sets are kept, and forgotten when a fact is added.
+- **Choosing a definition uses the same `subset`,** except that undecided there means neither is smaller, not a fault.
+- **Carving needs a set to carve from, checked when compiling,** which is what keeps Russell's paradox out.
 
 ### Primitives for expressions
 
@@ -113,7 +135,7 @@ machine did the same in both cases.
 module, are sorted so that one with smaller sets comes before one with larger. Running them is then what FunL does already: try each
 clause, and commit to the first whose head fits.
 
-- Which set is smaller is settled by the sets' parents and by stated facts.
+- Which set is smaller is settled by `subset` (section 3).
 - Two that overlap with neither smaller are found at loading. A call that fits both is a fault naming the two.
 - A head is tested in this order: domain of each argument (a comparison of two pointers), shape, other sets, `when`.
 - A set's membership function is Surd code, called as any other, so it may itself search or fault.
@@ -201,7 +223,7 @@ Each step ends in something that can be typed at a prompt, and with the three te
 |---|---|---|
 | 1 | FunL's core with Surd's syntax: `def`, `val`, `if`, `match`, lists, `every`, `<-`, exact numbers, a prompt | the base is sound after trimming |
 | 2 | `x in S`, signatures, calls that are their own value, `hold`, `head`, `args`, `same`, `order`, quoting, printing | symbols are natural in the language |
-| 3 | sets, facts, choosing by set, deciding | selection works before any algebra depends on it |
+| 3 | sets of every kind and their operations, drawing from them, facts, choosing by set, deciding | selection works before any algebra depends on it |
 | 4 | structures and domains; `Integer`, `Rational`, `Real` written in Surd; **timing** | standard forms can live in the library |
 | 5 | patterns over expressions, declared operators, rule sets, strategies; `free`, `~` and relations | rules and searches are usable |
 | 6 | `given`; `diff`, `expand`, `simplify`, `solve`; the well-known functions; a small `integral` and a prover of conditions, both as relations | the design's five programs, and that relations earn their place |
