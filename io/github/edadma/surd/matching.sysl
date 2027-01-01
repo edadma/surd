@@ -258,18 +258,17 @@ impl Match
 
         true
 
-    // The multiple is what the first piece of `k` times a value has over its own number: a term, or else the constant. A
-    // term with 0 in front says nothing. All the pieces are compared when they are taken.
+    // The multiple is what the first piece of `k` times a value has over its own number: a term, or else the constant. All
+    // the pieces are compared when they are taken. Where the first has 0 in front there is no match: the part that filled
+    // the value had 0 in front too, and no sum has two such terms.
     private by_term(*self, pile: int, k: Number, value: Expr) -> Result[bool, Error]
         val p = self.piles[usize(pile)]
         var terms: Buf[Term] = buf()
         val constant = self.pattern.store.gather_terms(Number.Int(0), value, &terms)?
 
-        for t in terms
-            if is_int(t.coef, 0) then continue
-
-            return term_in(p.terms, t.body) match
-                Some(i) -> Ok(self.carry(over(p.terms[i].coef, t.coef, k)))
+        if !terms.is_empty()
+            return term_in(p.terms, terms[0].body) match
+                Some(i) -> Ok(self.carry(over(p.terms[i].coef, terms[0].coef, k)))
                 None -> Ok(false)
 
         Ok(!is_int(constant, 0) && p.has_number && self.carry(over(p.number, constant, k)))
