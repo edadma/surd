@@ -1,0 +1,727 @@
+module io.github.edadma.surd
+@tests
+
+import sysl.buf.{Buf, buf}
+
+// Which group a shaped part is in, at the edges of "Which shaped part goes first".
+//
+// **The group is found from the order of the answers.** A part that two pieces match is put beside `q(?v)`, `q(-?v)` and
+// `q(-z*?v)`, which are exact, divided and loose and match two pieces each, and which do not share a hole with it. The
+// part that is matched last is the first to move on, so the order of the four answers says which went first. Each is
+// written before the other in turn, and so a part is found to be in no group but its own.
+
+private enum Kind
+    Exact
+    Divided
+    Loose
+
+private kind_rank(k: Kind) -> int = k match
+    Kind.Exact -> 1
+    Kind.Divided -> 2
+    Kind.Loose -> 3
+
+// A part, two pieces that match it, the first being stored before the second, and what its holes are then.
+private struct Shape
+    part: string
+    one: string
+    two: string
+    found_one: string
+    found_two: string
+
+// The parts with the hole `a` alone.
+private with_a(part: string, one: string, two: string, a: string, b: string) -> Shape =
+    Shape(part, one, two, "a = " + a, "a = " + b)
+
+// What is matched before the part: a pattern, the piece it matches, and what it finds.
+private struct Before
+    part: string
+    piece: string
+    found: string
+
+private nothing_before() -> Before = Before("", "", "")
+
+private filled_before(value: string) -> Before = Before("k(?m)", s"k($value)", "m = " + value)
+
+private joined_by(join: string, a: string, b: string) -> string = if a == "" then b else a + join + b
+
+// Each of these shapes is in the group `kind`, as a part of a sum, or else of a product.
+private in_group(s: &Store, kind: Kind, of_sum: bool, before: Before, shapes: []const Shape)
+    val join = if of_sum then " + " else "*"
+
+    for shape in shapes
+        for (other, other_kind, q1, q2) in [("q(?v)", Kind.Exact, "q(w)", "q(y)"), ("q(-?v)", Kind.Divided, "q(-w)", "q(-y)"),
+                                            ("q(-z*?v)", Kind.Loose, "q(-w*z)", "q(-y*z)")]
+            for written_first in [true, false]
+                val goes_first = if written_first then kind_rank(kind) <= kind_rank(other_kind) else kind_rank(kind) < kind_rank(other_kind)
+                val two = if written_first then shape.part + join + other else other + join + shape.part
+                val p = joined_by(join, before.part, two) + join + "?r"
+                val e = joined_by(join, before.piece, shape.one + join + q2 + join + shape.two + join + q1)
+                var expected: Buf[string] = buf()
+
+                for (mine, its) in if goes_first then [(1, 1), (1, 2), (2, 1), (2, 2)] else [(1, 1), (2, 1), (1, 2), (2, 2)]
+                    val here = if mine == 1 then shape.found_one else shape.found_two
+                    val there = if its == 1 then "v = w" else "v = y"
+                    val rest = (if mine == 1 then shape.two else shape.one) + join + (if its == 1 then q2 else q1)
+
+                    expected.push(joined_by("; ", before.found, if written_first then here + "; " + there else there + "; " + here)
+                                  + "; r = " + text(expr(s, rest)))
+
+                answers(s, p, e, expected.view())
+
+@test("match edge order: what is exact")
+what_is_exact()
+    val s = new_store()
+
+    in_group(s, Kind.Exact, true, nothing_before(), [
+        with_a("w(?a)", "w(x)", "w(y)", "x", "y"),
+        with_a("-3*w(?a)", "-3*w(x)", "-3*w(y)", "x", "y"),
+        with_a("w(?a)^3", "w(x)^3", "w(y)^3", "x", "y"),
+        with_a("w(?a)^(-1)", "w(x)^(-1)", "w(y)^(-1)", "x", "y"),
+        with_a("w(x + ?a)", "w(x + y)", "w(x + z)", "y", "z"),
+        with_a("w(?a + 1/2)", "w(x + 1/2)", "w(y + 1/2)", "x", "y"),
+        with_a("x*?a", "x*y", "x*z", "y", "z"),
+        with_a("x*w(?a)", "x*w(y)", "x*w(z)", "y", "z"),
+        with_a("w(x, w(y, w(z + ?a)))", "w(x, w(y, w(x + z)))", "w(x, w(y, w(y + z)))", "x", "y"),
+
+        // A hole twice in one factor, and in two arguments, is not in two parts of a sum or product.
+        with_a("?a^?a", "x^x", "y^y", "x", "y"),
+        with_a("w(?a, ?a)", "w(x, x)", "w(y, y)", "x", "y"),
+        with_a("w(?a, x + ?a)", "w(y, x + y)", "w(z, x + z)", "y", "z"),
+        Shape("?a^?b", "x^y", "y^z", "a = x; b = y", "a = y; b = z"),
+
+        // Numbers, powers, sums and products with no hole in them.
+        with_a("w(2*x + ?a)", "w(2*x + y)", "w(2*x + z)", "y", "z"),
+        with_a("w(?a, 3*x*y)", "w(x, 3*x*y)", "w(y, 3*x*y)", "x", "y"),
+        with_a("w(x + y - 2, ?a, x^2)", "w(x + y - 2, x, x^2)", "w(x + y - 2, z, x^2)", "x", "z"),
+
+        // A power that is no number, or is not of a hole.
+        with_a("x^?a", "x^y", "x^z", "y", "z"),
+        with_a("(-2)^?a", "(-2)^x", "(-2)^y", "x", "y"),
+        with_a("?a^x", "y^x", "z^x", "y", "z"),
+        with_a("w((x + ?a)^2)", "w((x + y)^2)", "w((x + z)^2)", "y", "z"),
+
+        // The hole is a function, and a number is not in front of it by itself.
+        Shape("?f(x)", "g(x)", "h(x)", "f is g", "f is h"),
+        Shape("3*?f(x)", "3*g(x)", "3*h(x)", "f is g", "f is h"),
+        Shape("?f(x)^2", "g(x)^2", "h(x)^2", "f is g", "f is h"),
+        Shape("w(?f(-x))", "w(g(-x))", "w(h(-x))", "f is g", "f is h"),
+        Shape("w(?f(?a))", "w(g(y))", "w(h(x))", "f is g; a = y", "f is h; a = x"),
+    ])
+
+@test("match edge order: what is divided")
+what_is_divided()
+    val s = new_store()
+
+    in_group(s, Kind.Divided, true, nothing_before(), [
+        with_a("w(-?a)", "w(-x)", "w(-y)", "x", "y"),
+        with_a("w(1/3*?a)", "w(1/3*x)", "w(1/3*y)", "x", "y"),
+        with_a("w(x - ?a)", "w(x - y)", "w(x - z)", "y", "z"),
+        with_a("w(x, w(y, w(-?a)))", "w(x, w(y, w(-x)))", "w(x, w(y, w(-y)))", "x", "y"),
+        with_a("?a^2", "x^2", "y^2", "x", "y"),
+        with_a("5*?a^2", "5*x^2", "5*y^2", "x", "y"),
+        with_a("-?a^3", "-x^3", "-y^3", "x", "y"),
+        with_a("?a^(1/2)", "x^(1/2)", "y^(1/2)", "x", "y"),
+        with_a("?a^(-1)", "x^(-1)", "y^(-1)", "x", "y"),
+        with_a("w(?a^(-2))", "w(x^(-2))", "w(y^(-2))", "x", "y"),
+        with_a("x/?a", "x/y", "x/z", "y", "z"),
+        with_a("?a^2*w(x)", "y^2*w(x)", "z^2*w(x)", "y", "z"),
+        with_a("w(x*?a^2)", "w(x*y^2)", "w(x*z^2)", "y", "z"),
+        with_a("x^(-?a)", "x^(-y)", "x^(-z)", "y", "z"),
+        with_a("x^(?a^2)", "x^(y^2)", "x^(z^2)", "y", "z"),
+        with_a("(-?a)^x", "(-y)^x", "(-z)^x", "y", "z"),
+        with_a("(?a^2)^x", "(y^2)^x", "(z^2)^x", "y", "z"),
+
+        // Beside where it is open to anything.
+        with_a("w(?a, -?a)", "w(x, -x)", "w(y, -y)", "x", "y"),
+        with_a("?a^(2*?a)", "x^(2*x)", "y^(2*y)", "x", "y"),
+        Shape("w(?f(-?a))", "w(g(-y))", "w(h(-x))", "f is g; a = y", "f is h; a = x"),
+    ])
+
+@test("match edge order: what is loose")
+what_is_loose()
+    val s = new_store()
+
+    in_group(s, Kind.Loose, true, nothing_before(), [
+        // Two parts with holes, which may be the same one.
+        Shape("w(?a + ?b^2)", "w(x^2 + y)", "w(x^2 + z)", "a = y; b = x", "a = z; b = x"),
+        Shape("?a*?b^2", "x^2*y", "x^2*z", "a = y; b = x", "a = z; b = x"),
+        Shape("w(x, w(y, w(?a*?b^2)))", "w(x, w(y, w(x^2*y)))", "w(x, w(y, w(x^2*z)))", "a = y; b = x", "a = z; b = x"),
+        with_a("w(?a + ?a^2)", "w(x^2 + x)", "w(y^2 + y)", "x", "y"),
+        with_a("w(?a*(?a + x))", "w(y*(x + y))", "w(z*(x + z))", "y", "z"),
+        with_a("x^?a*?a", "y*x^y", "z*x^z", "y", "z"),
+        with_a("?a/?a", "x/x", "y/y", "x", "y"),
+        with_a("w(?a*?a^?a)", "w(x*x^x)", "w(y*y^y)", "x", "y"),
+
+        // A function that is not known is a hole to be filled.
+        Shape("w(?f(x)*?a)", "w(y*g(x))", "w(y*h(x))", "f is g; a = y", "f is h; a = y"),
+
+        // A number in front of several factors, one of them with the hole.
+        with_a("3*x*?a", "3*x*y", "3*x*z", "y", "z"),
+        with_a("-x*?a", "-x*y", "-x*z", "y", "z"),
+        with_a("1/2*x*?a", "1/2*x*y", "1/2*x*z", "y", "z"),
+        with_a("-x/?a", "-x/y", "-x/z", "y", "z"),
+        with_a("2*x*w(?a)", "2*x*w(y)", "2*x*w(z)", "y", "z"),
+        with_a("w(2*x*w(?a))", "w(2*x*w(y))", "w(2*x*w(z))", "y", "z"),
+        with_a("w(x, w(y, w(-x*?a)))", "w(x, w(y, w(-x*y)))", "w(x, w(y, w(-x*z)))", "y", "z"),
+        with_a("w(0*?a^(-1)*y^(-1))", "w(0*x^(-1)*y^(-1))", "w(0*y^(-1)*z^(-1))", "x", "z"),
+        with_a("x^(3*y*?a)", "x^(3*w*y)", "x^(3*y*z)", "w", "z"),
+        Shape("2*x*?f(y)", "2*x*g(y)", "2*x*h(y)", "f is g", "f is h"),
+    ])
+
+@test("match edge order: a part is in the group of what is built, and not of what is written")
+of_what_is_built()
+    val s = new_store()
+
+    // The number in front becomes 1, or is taken out of a sum that is a power.
+    in_group(s, Kind.Exact, true, nothing_before(), [
+        with_a("w(1/2*(?a + ?a))", "w(x)", "w(y)", "x", "y"),
+        with_a("w(-(-?a))", "w(x)", "w(y)", "x", "y"),
+        with_a("w(3*?a - x - 2*?a)", "w(-x + y)", "w(-x + z)", "y", "z"),
+        with_a("(-w(?a))^2", "w(x)^2", "w(y)^2", "x", "y"),
+        with_a("w((2*x + 2*?a)^2)", "w(4*(x + y)^2)", "w(4*(x + z)^2)", "y", "z"),
+        with_a("w(3*x*?a - 2*x*?a)", "w(x*y)", "w(x*z)", "y", "z"),
+    ])
+
+    // Equal terms and factors are one, and a number or a power goes on to each part.
+    in_group(s, Kind.Divided, true, nothing_before(), [
+        with_a("w(?a + ?a)", "w(2*x)", "w(2*y)", "x", "y"),
+        with_a("w(?a*?a)", "w(x^2)", "w(y^2)", "x", "y"),
+        with_a("?a*?a*?a", "x^3", "y^3", "x", "y"),
+        with_a("(2*?a)^2", "4*x^2", "4*y^2", "x", "y"),
+        with_a("(x*?a)^2", "x^2*y^2", "x^2*z^2", "y", "z"),
+        with_a("(?a^2)^3", "x^6", "y^6", "x", "y"),
+        with_a("w(2*(x + ?a))", "w(2*x + 2*y)", "w(2*x + 2*z)", "y", "z"),
+        with_a("w(-(x + ?a))", "w(-x - y)", "w(-x - z)", "y", "z"),
+        with_a("w(2*b*?a/b/2 - ?a + 3*?a)", "w(3*x)", "w(3*y)", "x", "y"),
+    ])
+
+    // The number of a sum goes in front of all the factors.
+    in_group(s, Kind.Loose, true, nothing_before(), [
+        with_a("w(y*(2*x + 2*?a))", "w(2*y*(w + x))", "w(2*y*(x + z))", "w", "z"),
+        with_a("(2*x*?a)^2", "4*x^2*y^2", "4*x^2*z^2", "y", "z"),
+        with_a("w(x*?a + x*?a)", "w(2*x*y)", "w(2*x*z)", "y", "z"),
+        Shape("w(?a*?b*?b)", "w(x^2*y)", "w(x^2*z)", "a = y; b = x", "a = z; b = x"),
+    ])
+
+@test("match edge order: the group of a part with another of its holes filled")
+with_one_filled()
+    val s = new_store()
+
+    in_group(s, Kind.Exact, true, filled_before("z"), [
+        with_a("w(?a + ?m)", "w(x + z)", "w(y + z)", "x", "y"),
+        with_a("w(?a + 2*?m)", "w(x + 2*z)", "w(y + 2*z)", "x", "y"),
+        with_a("w(?a + ?m^2)", "w(z^2 + x)", "w(z^2 + y)", "x", "y"),
+        with_a("w(?a*?m)", "w(x*z)", "w(y*z)", "x", "y"),
+        with_a("?a*?m^2", "x*z^2", "y*z^2", "x", "y"),
+        with_a("w(?a, -?m)", "w(x, -z)", "w(y, -z)", "x", "y"),
+        with_a("w(?a, 3*x*?m)", "w(x, 3*x*z)", "w(y, 3*x*z)", "x", "y"),
+        Shape("?m*?f(x)", "z*g(x)", "z*h(x)", "f is g", "f is h"),
+    ])
+    in_group(s, Kind.Divided, true, filled_before("z"), [
+        with_a("w(?m - ?a)", "w(-x + z)", "w(-y + z)", "x", "y"),
+        with_a("w(?m*?a^2)", "w(x^2*z)", "w(y^2*z)", "x", "y"),
+        with_a("?m/?a", "z/x", "z/y", "x", "y"),
+        with_a("w(?a^2, ?a*?m)", "w(x^2, x*z)", "w(y^2, y*z)", "x", "y"),
+    ])
+    in_group(s, Kind.Loose, true, filled_before("z"), [
+        with_a("2*?a*?m", "2*x*z", "2*y*z", "x", "y"),
+        with_a("w(-?a*?m)", "w(-x*z)", "w(-y*z)", "x", "y"),
+        with_a("3*?m*?a^2", "3*x^2*z", "3*y^2*z", "x", "y"),
+        Shape("w(?m + ?a + ?b^2)", "w(x^2 + w + z)", "w(x^2 + y + z)", "a = w; b = x", "a = y; b = x"),
+    ])
+
+    // A hole filled with a number stands for it where it is an exponent, and where it is in front, and is still no number
+    // that is written: these are exact, and would be divided with the number itself.
+    in_group(s, Kind.Exact, true, filled_before("2"), [
+        with_a("?a^?m", "x^2", "y^2", "x", "y"),
+        with_a("w(?a^?m)", "w(x^2)", "w(y^2)", "x", "y"),
+        with_a("w(?a*?m)", "w(2*x)", "w(2*y)", "x", "y"),
+    ])
+
+@test("match edge order: the groups of the factors of a product")
+of_factors()
+    val s = new_store()
+
+    in_group(s, Kind.Exact, false, nothing_before(), [
+        with_a("w(?a)", "w(x)", "w(y)", "x", "y"),
+        with_a("w(?a)^2", "w(x)^2", "w(y)^2", "x", "y"),
+        with_a("w(?a)^(-1)", "w(x)^(-1)", "w(y)^(-1)", "x", "y"),
+        with_a("(x + ?a)", "(x + y)", "(x + z)", "y", "z"),
+        with_a("(x + ?a)^(-2)", "(x + y)^(-2)", "(x + z)^(-2)", "y", "z"),
+        with_a("x^?a", "x^y", "x^z", "y", "z"),
+        Shape("?a^?b", "x^y", "y^z", "a = x; b = y", "a = y; b = z"),
+        Shape("?f(x)", "g(x)", "h(x)", "f is g", "f is h"),
+        with_a("w(x*?a)", "w(x*y)", "w(x*z)", "y", "z"),
+    ])
+    in_group(s, Kind.Divided, false, nothing_before(), [
+        with_a("?a^2", "x^2", "y^2", "x", "y"),
+        with_a("?a^(-2)", "x^(-2)", "y^(-2)", "x", "y"),
+        with_a("?a^(1/2)", "x^(1/2)", "y^(1/2)", "x", "y"),
+        with_a("w(-?a)^3", "w(-x)^3", "w(-y)^3", "x", "y"),
+        with_a("x^(-?a)", "x^(-y)", "x^(-z)", "y", "z"),
+        with_a("(x + 2*?a)", "(x + 2*y)", "(x + 2*z)", "y", "z"),
+        with_a("(-?a)^x", "(-y)^x", "(-z)^x", "y", "z"),
+    ])
+    in_group(s, Kind.Loose, false, nothing_before(), [
+        Shape("(?a + ?b^2)", "(x^2 + y)", "(x^2 + z)", "a = y; b = x", "a = z; b = x"),
+        Shape("(?a + ?b^2)^(-1)", "(x^2 + y)^(-1)", "(x^2 + z)^(-1)", "a = y; b = x", "a = z; b = x"),
+        with_a("x^(3*y*?a)", "x^(3*w*y)", "x^(3*y*z)", "w", "z"),
+        with_a("w(-x*?a)", "w(-x*y)", "w(-x*z)", "y", "z"),
+        with_a("(x + 3*y*?a)", "(3*w*y + x)", "(3*y*z + x)", "w", "z"),
+    ])
+
+    // The number of the product is in front of no one factor. Here it comes from `2*x + 2*?a`, which leaves `x + ?a`.
+    in_group(s, Kind.Exact, false, Before("-3", "-3", ""), [with_a("w(?a)", "w(x)", "w(y)", "x", "y")])
+    in_group(s, Kind.Exact, false, Before("1", "2", ""), [with_a("(2*x + 2*?a)", "(x + y)", "(x + z)", "y", "z")])
+    in_group(s, Kind.Divided, false, Before("-3", "-3", ""), [with_a("?a^2", "x^2", "y^2", "x", "y")])
+
+@test("match edge order: the group of a part whose function is filled")
+with_function_filled()
+    val s = new_store()
+    val before = Before("?f(z)", "g(z)", "f is g")
+
+    in_group(s, Kind.Exact, true, before, [with_a("w(?f(x)*?a)", "w(x*g(x))", "w(y*g(x))", "x", "y")])
+    in_group(s, Kind.Divided, true, before, [with_a("?f(x)*?a^2", "x^2*g(x)", "y^2*g(x)", "x", "y")])
+    in_group(s, Kind.Loose, true, before, [with_a("-?f(x)*?a", "-x*g(x)", "-y*g(x)", "x", "y")])
+
+// The pattern with its two parts in each order has this one answer, and none against `near`.
+private either_way(s: &Store, first: string, second: string, e: string, answer: string, near: string)
+    for p in [first + " + " + second, second + " + " + first]
+        answers(s, p, e, [answer])
+        no_match(s, p, near)
+
+@test("match edge order: a part with 0 in front is in the group its holes give it")
+groups_with_zero()
+    val s = new_store()
+
+    // `g(-?a)` does not match `g(x)`, so `0*f(?a)` is exact.
+    either_way(s, "f(?a) - f(?a)", "g(-?a)", "0*f(-x) + g(x)", "a = -x", "0*f(-x) + g(y)")
+
+    // There is no root of `(x^(-2))^(-1)` to the -1, so `0*?a^(-1)` is divided, or `g(?a)` would not be first.
+    either_way(s, "1/?a - 1/?a", "g(?a)", "0/(x^(-2)) + g(x^(-2))", "a = x^(-2)", "0/(x^(-2)) + g(x^2)")
+
+    // `?a` takes one piece of a denominator when it is not the last, so `0*?a^(-1)*?b^(-1)` is loose.
+    for p in ["1/(?a*?b) - 1/(?a*?b) + g(-?a)", "g(-?a) + 1/(?a*?b) - 1/(?a*?b)"]
+        answers(s, p, "0/(x*y*z) + g(-y*z)", ["a = y*z; b = x"])
+        no_match(s, p, "0/(x*y*z) + g(-w*z)")
+
+// The orders of 0, 1, 2, ..., `n - 1`.
+private orders(n: usize) -> Buf[Buf[usize]]
+    var out: Buf[Buf[usize]] = buf()
+
+    out.push(buf())
+
+    for i in 0..<n
+        var longer: Buf[Buf[usize]] = buf()
+
+        for o in out
+            for at in 0..(o.len())
+                var one: Buf[usize] = buf()
+
+                one.extend(o.view()[0..<at])
+                one.push(i)
+                one.extend(o.view()[at..])
+                longer.push(one)
+
+        out = longer
+
+    out
+
+private total_in(parts: []const string, order: Buf[usize]) -> string
+    var out = ""
+
+    for i in order do out = joined_by(" + ", out, parts[i])
+
+    out
+
+@test("match edge order: a cube of a sum, with its parts in each of the 24 orders")
+cubes()
+    val s = new_store()
+    val parts = ["?a^3", "3*?a^2*?b", "3*?a*?b^2", "?b^3"]
+    val all = orders(4)
+
+    assert_eq(all.len(), 24usize)
+
+    for order in all
+        val p = total_in(parts, order)
+        var a_cubed_first = false
+
+        for i in order
+            if i == 3 then break
+
+            a_cubed_first = a_cubed_first || i == 0
+
+        // The cubes go first, and the first written of them takes the first piece. `b` is named first if its cube is.
+        for (e, one, two) in [("8*x^3 + 36*x^2*y + 54*x*y^2 + 27*y^3", "2*x", "3*y"), ("8*x^3 - 36*x^2*y + 54*x*y^2 - 27*y^3", "2*x", "-3*y"),
+                              ("x^3 + x^2*y + 1/3*x*y^2 + 1/27*y^3", "x", "1/3*y")]
+            var expected: Buf[string] = buf()
+
+            for (u, v) in [(one, two), (two, one)]
+                val (a, b) = if a_cubed_first then (u, v) else (v, u)
+
+                expected.push(if order[0] == 3 then s"b = $b; a = $a" else s"a = $a; b = $b")
+
+            answers(s, p, e, expected.view())
+
+        none_match(s, p, ["8*x^3 + 35*x^2*y + 54*x*y^2 + 27*y^3", "8*x^3 + 36*x^2*y - 54*x*y^2 + 27*y^3", "8*x^3 + 36*x^2*y + 54*x*y^2 + 26*y^3",
+                          "8*x^3 + 36*x^2*y + 54*x*y^2", "8*x^3 + 36*x^2*y + 54*x*y^2 + 27*y^3 + z"])
+
+@test("match edge order: a square to be completed, in each order of its parts")
+completed_square()
+    val s = new_store()
+
+    for order in orders(3)
+        val p = total_in(["x^2", "2*x*?a", "?a^2"], order)
+
+        answers(s, p, "x^2 + x*y + 1/4*y^2", ["a = 1/2*y"])
+        answers(s, p, "x^2 + 6*x*y + 9*y^2", ["a = 3*y"])
+
+        // The last is a square, but a number has no root.
+        none_match(s, p, ["x^2 + x*y + 1/9*y^2", "x^2 - x*y + 1/4*y^2", "2*x^2 + x*y + 1/4*y^2", "x^2 + 3*x + 9/4"])
+
+@test("match edge order: differences of squares")
+differences()
+    val s = new_store()
+
+    for (e, a, b) in [("4*x^2 - 9*y^2", "2*x", "3*y"), ("1/4*y^2 - x^2", "1/2*y", "x"), ("x^4 - 9*y^2", "x^2", "3*y"), ("f(x)^2 - 2^64*y^2", "f(x)", "2^32*y")]
+        answers(s, "?a^2 - ?b^2", e, [s"a = $a; b = " + text(expr(s, b))])
+        answers(s, "-?b^2 + ?a^2", e, ["b = " + text(expr(s, b)) + s"; a = $a"])
+
+    for p in ["?a^2 - ?b^2", "-?b^2 + ?a^2"]
+        none_match(s, p, ["4*x^2 + 9*y^2", "-4*x^2 - 9*y^2", "4*x^2 - 8*y^2", "4*x^2 - y^3", "x^2 - 4", "4*x^2 - 9*y^2 + z"])
+
+    // As factors. Both parts are loose, and the first written says what the holes are.
+    answers(s, "(?a - ?b)*(?a + ?b)", "(x - 3*y)*(x + 3*y)", ["a = x; b = 3*y"])
+    answers(s, "(?a + ?b)*(?a - ?b)", "(x - 3*y)*(x + 3*y)", ["a = x; b = -3*y", "a = x; b = 3*y"])
+
+    for p in ["(?a - ?b)*(?a + ?b)", "(?a + ?b)*(?a - ?b)"]
+        none_match(s, p, ["(x - 3*y)*(x + 2*y)", "(x + 3*y)^2", "2*(x - 3*y)*(x + 3*y)"])
+
+@test("match edge order: squares of sines and cosines, and double angles")
+angles()
+    val s = new_store()
+
+    for p in ["sin(?a)^2 + cos(?a)^2", "cos(?a)^2 + sin(?a)^2"]
+        answers(s, p, "cos(x/2)^2 + sin(x/2)^2", ["a = 1/2*x"])
+        part_answers(s, p, "y + sin(x)^2 + cos(x)^2 + cos(z)^2", ["a = x; plus " + text(expr(s, "y + cos(z)^2"))])
+        none_match(s, p, ["sin(x)^2 + cos(y)^2", "sin(x)^2 - cos(x)^2", "sin(x)^2 + cos(x)^4"])
+
+    for p in ["cos(?a)^2 - sin(?a)^2", "-sin(?a)^2 + cos(?a)^2"]
+        answers(s, p, "cos(3*x)^2 - sin(3*x)^2", ["a = 3*x"])
+        part_answers(s, p, "5*sin(3*x)^2 - 5*cos(3*x)^2 + y", ["a = 3*x; times -5; plus y"])
+        none_match(s, p, ["cos(x)^2 + sin(x)^2", "cos(x)^2 - sin(y)^2"])
+
+    // `cos(2*?a)` is divided and goes first, and `g(?a)`, which is exact, finds what it could not.
+    for p in ["2*sin(?a)*cos(?a) + cos(2*?a)", "cos(2*?a) + 2*sin(?a)*cos(?a)"]
+        answers(s, p, "2*sin(3*x)*cos(3*x) + cos(6*x)", ["a = 3*x"])
+        none_match(s, p, ["2*sin(x/2)*cos(x/2) + cos(x)", "2*sin(x)*cos(y) + cos(2*x)", "3*sin(x)*cos(x) + cos(2*x)"])
+
+    for p in ["cos(2*?a) + 2*sin(?a)*cos(?a) + g(?a)", "2*sin(?a)*cos(?a) + cos(2*?a) + g(?a)", "g(?a) + cos(2*?a) + 2*sin(?a)*cos(?a)"]
+        answers(s, p, "2*sin(x/2)*cos(x/2) + cos(x) + g(x/2)", ["a = 1/2*x"])
+        no_match(s, p, "2*sin(x/2)*cos(x/2) + cos(x) + g(x)")
+
+@test("match edge order: the sine of a sum, whose three parts are all loose")
+sine_of_a_sum()
+    val s = new_store()
+    val e = "sin(x + y + z) - sin(x + y)*cos(z) - cos(x + y)*sin(z)"
+
+    // `sin(?a + ?b)` gives `a` one piece only.
+    answers(s, "sin(?a + ?b) - sin(?a)*cos(?b) - cos(?a)*sin(?b)", e, ["a = z; b = x + y"])
+    answers(s, "-sin(?a)*cos(?b) + sin(?a + ?b) - cos(?a)*sin(?b)", e, ["a = x + y; b = z", "a = z; b = x + y"])
+    answers(s, "-sin(?a)*cos(?b) - cos(?a)*sin(?b) + sin(?a + ?b)", e, ["a = x + y; b = z", "a = z; b = x + y"])
+
+    for p in ["sin(?a + ?b) - sin(?a)*cos(?b) - cos(?a)*sin(?b)", "-cos(?a)*sin(?b) - sin(?a)*cos(?b) + sin(?a + ?b)"]
+        none_match(s, p, ["sin(x + y + z) - sin(x + y)*cos(z) - cos(x)*sin(z)", "sin(x + y) - sin(x + y)*cos(z) - cos(x + y)*sin(z)"])
+
+@test("match edge order: the coefficients of a quadratic")
+quadratics()
+    val s = new_store()
+
+    for (p, a_first) in [("?a*x^2 + ?b*x + ?c", true), ("?b*x + ?a*x^2 + ?c", false)]
+        for (e, a, b, c) in [("3*x^2 + 5*x + 7", "3", "5", "7"), ("-3*y*x^2 + 5/2*x*z + 7 + y", "-3*y", "5/2*z", "y + 7")]
+            answers(s, p, e, [if a_first then s"a = $a; b = $b; c = $c" else s"b = $b; a = $a; c = $c"])
+
+        // Nothing is supplied that is not there.
+        none_match(s, p, ["x^2 + 5*x + 7", "3*x^2 + x + 7", "3*x^2 + 5*x", "3*x^2 + 7", "3*x^3 + 5*x + 7"])
+
+private value_named(a: Answer, name: string) -> Expr = a.value(name).expect("a value of ?" + name)
+
+@test("match edge order: 3000 parts of each group, with the groups in turn")
+thousands_of_each()
+    val s = new_store()
+    val n = 3000
+    val xs = many_symbols(s, n, NumberSet.Real)
+    val z = expr(s, "z")
+    var w = new_pattern(s)
+    var parts: Buf[Part] = buf()
+    var pieces: Buf[Expr] = buf()
+
+    for i in 0..<n
+        parts.push(w.call("h", [w.product([w.fixed(expr(s, "-z")), w.hole(s"c$i")])]))
+        parts.push(w.call("g", [w.negate(w.hole(s"b$i"))]))
+        parts.push(w.call("f", [w.hole(s"a$i")]))
+        pieces.push(call_of(s, "h", [times(s, expr(s, "-z"), xs[i])]))
+        pieces.push(call_of(s, "g", [times(s, Int(-1), xs[i])]))
+        pieces.push(call_of(s, "f", [xs[i]]))
+
+    val p = w.finish(w.sum(parts.view())).unwrap()
+    val e = total_of(s, shuffled(pieces.view()).view())
+    val m = p.matches(e)
+    val a = next_answer(m, "thousands of each").unwrap()
+
+    for i in 0..<n
+        for name in ["a", "b", "c"] do assert(same(value_named(a, s"$name$i"), xs[i]), s"$name$i")
+
+    assert(same(unwrapped(p.fill(a), "thousands of each"), e))
+
+    // The last two loose parts move first.
+    val b = next_answer(m, "the next").unwrap()
+
+    assert(same(value_named(b, s"c${n - 2}"), xs[n - 1]))
+    assert(same(value_named(b, s"c${n - 1}"), xs[n - 2]))
+    assert(same(value_named(b, s"b${n - 1}"), xs[n - 1]))
+
+    // With one `f` too few there is no answer, and far too many ways to find that.
+    val fewer = plus(s, unwrapped(s.subtract(e, call_of(s, "f", [xs[7]])), "fewer"), call_of(s, "k", [z]))
+
+    refused_next(p.matches(fewer), "too many ways to match", "one that is not there")
+
+// `c0(2*?h0*?h1) + c1(2*?h1*?h2) + ...`, of `n` parts, and then `g` of the last hole if `closed`. Each part stays loose until
+// it is filled.
+private chain(s: &Store, n: usize, closed: bool) -> &Pattern
+    var w = new_pattern(s)
+    var parts: Buf[Part] = buf()
+
+    for i in 0..<n do parts.push(w.call(s"c${100000 + i}", [w.product([w.integer(2), w.hole(s"h$i"), w.hole(s"h${i + 1}")])]))
+
+    if closed then parts.push(w.call("g", [w.hole(s"h$n")]))
+
+    w.finish(w.sum(parts.view())).unwrap()
+
+// The same of these expressions. Where `wrong` is a place, the two there are another's.
+private chain_of(s: &Store, xs: []const Expr, closed: bool, wrong: Option[usize]) -> Expr
+    var pieces: Buf[Expr] = buf()
+    val n = xs.len - 1
+
+    for i in 0..<n
+        val first = if wrong == Some(i) then expr(s, "w") else xs[i]
+
+        pieces.push(call_of(s, s"c${100000 + i}", [times(s, Int(2), times(s, first, xs[i + 1]))]))
+
+    if closed then pieces.push(call_of(s, "g", [xs[n]]))
+
+    total_of(s, shuffled(pieces.view()).view())
+
+@test("match edge order: a chain of 1000 parts that stay loose until they are filled")
+numbered_chain()
+    val s = new_store()
+    val n = 1000usize
+    val up = many_symbols(s, n + 1, NumberSet.Real)
+    val down = reversed(up.view())
+
+    for closed in [true, false]
+        val p = chain(s, n, closed)
+
+        // The first part has its two holes each way round, and the other way round fails at the second part.
+        for xs in [up, down]
+            val e = chain_of(s, xs.view(), closed, None)
+            val m = p.matches(e)
+            val a = next_answer(m, "a chain").unwrap()
+
+            for i in 0..(n) do assert(same(value_named(a, s"h$i"), xs[i]), s"h$i")
+
+            no_more(m, "a chain")
+
+            for wrong in [0usize, 1, 500, 998, 999]
+                // Nothing else says what the hole at either end is.
+                if wrong == 0 || wrong == 999 && !closed then continue
+
+                no_more(p.matches(chain_of(s, xs.view(), closed, Some(wrong))), s"a chain with a wrong part at $wrong")
+
+@test("match edge order: a chain of 10000 parts that stay loose, against two calls")
+long_numbered_chain()
+    val s = new_store()
+    val p = chain(s, 10000, true)
+
+    no_more(p.matches(expr(s, "f(2*x*y) + g(y)")), "no such call")
+
+    val first = call_of(s, "c100000", [expr(s, "2*x*y")])
+
+    no_more(p.matches(plus(s, first, expr(s, "g(y)"))), "a chain that stops after one")
+    no_more(p.matches(plus(s, first, expr(s, "g(z)"))), "a chain that stops after one, with another end")
+
+@test("match edge order: loose parts that fit in too many ways are refused, and never said not to match")
+too_many_ways()
+    val s = new_store()
+
+    // Each of `n` parts has its holes two ways round, and the last does not fit whichever it is.
+    for (n, refused) in [(8usize, false), (40, true)]
+        var w = new_pattern(s)
+        var parts: Buf[Part] = buf()
+
+        for i in 0..<n do parts.push(w.call(s"c${100 + i}", [w.product([w.integer(2), w.hole(s"a$i"), w.hole(s"b$i")])]))
+
+        parts.push(w.call("z", [w.product([w.integer(2), w.hole("u"), w.hole("v")])]))
+
+        val p = w.finish(w.sum(parts.view())).unwrap()
+        var wrong: Buf[Expr] = buf()
+        var right: Buf[Expr] = buf()
+
+        for i in 0..<n
+            val piece = call_of(s, s"c${100 + i}", [expr(s, "2*x*y")])
+
+            wrong.push(piece)
+            right.push(piece)
+
+        wrong.push(expr(s, "z(3*x*y)"))
+        right.push(expr(s, "z(2*x*y)"))
+
+        val m = p.matches(total_of(s, wrong.view()))
+
+        if refused
+            for _ in 0..<3 do refused_next(m, "too many ways to match", s"$n parts")
+        else no_more(m, s"$n parts")
+
+        val a = next_answer(p.matches(total_of(s, right.view())), s"$n parts that fit").unwrap()
+
+        for i in 0..<n
+            assert(same(value_named(a, s"a$i"), expr(s, "x")))
+            assert(same(value_named(a, s"b$i"), expr(s, "y")))
+
+@test("match edge order: what makes a part divided or loose, 10000 deep")
+deep_in_a_part()
+    val s = new_store()
+
+    // `f(f(... ?a ...))` beside `g(?a)` or `g(-?a)`, in both orders. Were the deep one matched first, there would be no answer.
+    for (inner, e_inner, beside, e_beside, near, a) in [("-?a", "x", "g(?a)", "g(-x)", "g(x)", "-x"),
+                                                         ("?a", "-x", "g(-?a)", "g(x)", "g(y)", "-x"),
+                                                         ("3*z*?a", "3/2*y*z", "g(-?a)", "g(-1/2*y)", "g(-y)", "1/2*y"),
+                                                         ("-z*?a", "y*z", "g(?a)", "g(-y)", "g(y)", "-y"),
+                                                         ("?a + 2*z", "2*z - x*y", "g(-?a)", "g(x*y)", "g(y)", "-x*y")]
+        for deep_first in [true, false]
+            var w = new_pattern(s)
+            var deep = written(s, &w, inner)
+            var e = expr(s, e_inner)
+
+            for _ in 0..<10000
+                deep = w.call("f", [deep])
+                e = call_of(s, "f", [e])
+
+            val other = written(s, &w, beside)
+            val p = w.finish(if deep_first then w.add(deep, other) else w.add(other, deep)).unwrap()
+            val what = s"$inner deep, and $beside"
+
+            val m = p.matches(plus(s, e, expr(s, e_beside)))
+
+            assert_eq(answer_text(next_answer(m, what).expect(what)), "a = " + a, what)
+            no_more(m, what)
+            no_more(p.matches(plus(s, e, expr(s, near))), what)
+
+@test("match edge order: 300 parts, each with the one before it in it twice")
+shared_by_parts()
+    val s = new_store()
+
+    // 2^300 ways to the bottom. `g(?a)` is exact, and fills the hole of every other.
+    for largest_first in [true, false]
+        var w = new_pattern(s)
+        var parts: Buf[Part] = buf()
+        var pieces: Buf[Expr] = buf()
+        var others: Buf[Expr] = buf()
+        var t = w.call("h", [w.negate(w.hole("a")), w.hole("a")])
+        var e = expr(s, "h(x, -x)")
+        var o = expr(s, "h(x, x)")
+
+        for _ in 0..<300
+            t = w.call("f", [t, t])
+            e = call_of(s, "f", [e, e])
+            o = call_of(s, "f", [o, o])
+            parts.push(t)
+            pieces.push(e)
+            others.push(o)
+
+        var written_parts: Buf[Part] = buf()
+
+        for i in 0..<300 do written_parts.push(parts[if largest_first then 299 - i else i])
+
+        written_parts.push(w.call("g", [w.hole("a")]))
+        pieces.push(expr(s, "g(-x)"))
+        others.push(expr(s, "g(-x)"))
+
+        val p = w.finish(w.sum(written_parts.view())).unwrap()
+        val m = p.matches(total_of(s, shuffled(pieces.view()).view()))
+
+        assert_eq(answer_text(next_answer(m, "shared").unwrap()), "a = -x")
+        no_more(m, "shared")
+        no_more(p.matches(total_of(s, shuffled(others.view()).view())), "shared, with another at the bottom")
+
+@test("match edge order: one hole in 10000 parts, and 5000 holes in one part")
+one_and_many()
+    val s = new_store()
+    var w = new_pattern(s)
+    var parts: Buf[Part] = buf()
+    var pieces: Buf[Expr] = buf()
+
+    for i in 0..<10000
+        parts.push(w.call(s"d${100000 + i}", [w.negate(w.hole("a"))]))
+        pieces.push(call_of(s, s"d${100000 + i}", [expr(s, "x")]))
+
+    parts.push(w.call("g", [w.hole("a")]))
+
+    val p = w.finish(w.sum(parts.view())).unwrap()
+    val all = total_of(s, shuffled(pieces.view()).view())
+    val m = p.matches(plus(s, all, expr(s, "g(-x)")))
+
+    assert_eq(answer_text(next_answer(m, "one hole").unwrap()), "a = -x")
+    no_more(m, "one hole")
+    no_more(p.matches(plus(s, all, expr(s, "g(x)"))), "one hole, which is another")
+
+    // `big(?h0 + ?h1 + ...)` is loose, and once every `g(?h)` has filled one of them it has only to be there.
+    val xs = many_symbols(s, 5000, NumberSet.Real)
+    var v = new_pattern(s)
+    var holes: Buf[Part] = buf()
+    var each: Buf[Part] = buf()
+    var calls: Buf[Expr] = buf()
+
+    for i in 0..<5000
+        holes.push(v.hole(s"h$i"))
+        each.push(v.call("g", [v.hole(s"h$i")]))
+        calls.push(call_of(s, "g", [xs[i]]))
+
+    val q = v.finish(v.add(v.call("big", [v.sum(holes.view())]), v.sum(each.view()))).unwrap()
+    val e = plus(s, total_of(s, calls.view()), call_of(s, "big", [total_of(s, xs.view())]))
+    val a = next_answer(q.matches(e), "many holes").unwrap()
+
+    for i in 0..<5000 do assert(same(value_named(a, s"h$i"), xs[i]), s"h$i")
+
+    assert(same(unwrapped(q.fill(a), "many holes"), e))
+
+@test("match edge order: a sum in a part in a sum, 2000 deep, each with a part that has to go first")
+deep_choices()
+    val s = new_store()
+
+    for top_first in [true, false]
+        var w = new_pattern(s)
+        var p = w.hole("t")
+        var e = expr(s, "x")
+        var near = expr(s, "x")
+
+        // `f(-?h) + g(?h) + k(...)`, where `f(-?h)` alone does not match `f(x)`.
+        for i in 0..<2000
+            val h = w.hole(s"h$i")
+            val first = w.call("f", [w.negate(h)])
+            val inner = w.call("k", [p])
+
+            p = if top_first then w.sum([inner, first, w.call("g", [h])]) else w.sum([first, w.call("g", [h]), inner])
+            e = total_of(s, [expr(s, "f(x)"), expr(s, "g(-x)"), call_of(s, "k", [e])])
+            near = total_of(s, [expr(s, if i == 0 then "f(y)" else "f(x)"), expr(s, "g(-x)"), call_of(s, "k", [near])])
+
+        val made = w.finish(p).unwrap()
+        val m = made.matches(e)
+        val a = next_answer(m, "deep").unwrap()
+
+        is(value_named(a, "t"), "x", "x")
+
+        for i in 0..<2000 do assert(same(value_named(a, s"h$i"), expr(s, "-x")), s"h$i")
+
+        no_more(m, "deep")
+        no_more(made.matches(near), "deep, with another at the bottom")

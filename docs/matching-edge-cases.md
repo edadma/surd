@@ -141,6 +141,43 @@ All but the last row are part.
 | holes and roots | `?u + ?v` in `3*x + 3*y`; `?a^2 + ?b^2` in `4*x^2 + 4*y^2` | no multiple; two without, then two times 4 | holes alone |
 | whole | `f(?a) + g(?a)` against `3*f(x) + 3*g(x)` | none | the multiple a shaped |
 
+## Which shaped part goes first: `match_edge_order_tests.sysl`
+
+The names of these begin "match edge order: ".
+
+**Each part in the first rows is found to be in its group and in no other.** It is written before and after a part of each of
+the three groups, with two pieces for each and no hole in common, so that the order of the four answers says which was
+matched first.
+
+| Rule | Case | Expected | Test |
+|---|---|---|---|
+| exact | `w(?a)`, with a number in front or to a power; `x*?a`, `?a^?a`, `w(?a, ?a)`, `?a^?b`, `x^?a`, `?a^x`, `3*?f(x)`, `w(?f(?a))`; numbers, powers and sums with no hole beside one | exact | what is exact |
+| divided | a hole with -1, 1/3 or 5 in front, or to the 2, 3, 1/2, -1 or -2, or both, by itself or beside fixed factors, in a base, an exponent, or three deep; with the same hole open to anything beside it | divided | what is divided |
+| loose | two parts with holes, or one hole in both, as `?a + ?a^2`, `?a/?a` and `?a*?a^?a`; `?f(x)*?a`; 3, -1, 1/2 or 0 in front of several factors, as `-x/?a`, `2*x*w(?a)` and `2*x*?f(y)` | loose | what is loose |
+| built first | `1/2*(?a + ?a)`, `-(-?a)`, `(-w(?a))^2`, `w((2*x + 2*?a)^2)`, `3*x*?a - 2*x*?a` | exact: nothing is in front of the hole | of what is built |
+| built first | `?a + ?a`, `?a*?a`, `(2*?a)^2`, `(x*?a)^2`, `(?a^2)^3`, `w(2*(x + ?a))`, `w(-(x + ?a))` | divided | of what is built |
+| built first | `y*(2*x + 2*?a)`, `(2*x*?a)^2`, `x*?a + x*?a`, `?a*?b*?b` | loose | of what is built |
+| one filled | `?a + ?m`, `?a + 2*?m`, `?a*?m`, `w(?a, -?m)`, `?m*?f(x)`, `?a^?m`, each once `m` is `z` or 2 | exact | the group of a part with another |
+| one filled | `?m - ?a`, `?m*?a^2`, `?m/?a`; `2*?a*?m`, `w(-?a*?m)`, `w(?m + ?a + ?b^2)` | divided; loose | the group of a part with another |
+| a function filled | `w(?f(x)*?a)`; `?f(x)*?a^2`; `-?f(x)*?a`, once `f` is `g` | exact; divided; loose | the group of a part whose function |
+| factors | the same of `w(?a)^2`, `x + ?a`, `x^?a`, `?a^?b`; `?a^2`, `?a^(1/2)`, `x^(-?a)`, `x + 2*?a`; `(?a + ?b^2)^(-1)`, `x^(3*y*?a)` | exact; divided; loose | the groups of the factors |
+| factors | a number in front of the product; `2*x + 2*?a` as one of several factors | no part changes its group; exact | the groups of the factors |
+| 0 in front | `0*f(?a)` and `g(-?a)`; `0*?a^(-1)` and `g(?a)`; `0*?a^(-1)*?b^(-1)` and `g(-?a)`, where only one order matches | exact; divided; loose | a part with 0 in front |
+| cubes | the four parts of `(?a + ?b)^3` in 24 orders, against `(2*x + 3*y)^3`, `(2*x - 3*y)^3`, `(x + 1/3*y)^3` written out; with each coefficient changed, a part missing, or one over | two, the first written cube taking the first piece; none | a cube of a sum |
+| a square completed | `x^2 + 2*x*?a + ?a^2` in six orders, with `x*y` and `1/4*y^2`; with `3*x` and `9/4` | `1/2*y`; none: a number has no root | a square to be completed |
+| differences | `?a^2 - ?b^2` and the other way round, with fractions, a power and 2^64; `(?a - ?b)*(?a + ?b)` and the other way round | the same answer; one answer, and two | differences of squares |
+| angles | `sin(?a)^2 + cos(?a)^2`, `cos(?a)^2 - sin(?a)^2`, `2*sin(?a)*cos(?a) + cos(2*?a)`, and with `g(?a)`, which finds `1/2*x`, in every place | the same answers; none with two angles | squares of sines |
+| angles | `sin(?a + ?b) - sin(?a)*cos(?b) - cos(?a)*sin(?b)` with `x + y` and `z`, in three orders | one where the sum is first, and two where it is not | the sine of a sum |
+| a quadratic | `?a*x^2 + ?b*x + ?c`, and with the first two exchanged | each coefficient; none where it is 1 or not there | the coefficients |
+| wide | 3000 parts of each group; with one piece missing | each its value, and the last loose ones move first; refused, and not "none" | 3000 parts |
+| chains | 1000 parts `2*?h0*?h1`, `2*?h1*?h2`, ..., with the two holes of the first either way round; with one link wrong | every value; none | a chain of 1000 |
+| chains | 10000 of them against one and two calls | none | a chain of 10000 |
+| too many | 8 and 40 loose parts that fit two ways each, and one that never does | none; refused, and again when asked again; beside each, all that fit | loose parts that fit |
+| deep | a hole with -1 or `3*z` in front, and one with neither, 10000 deep | its group is that of what is at the bottom | what makes a part |
+| shared | 300 parts, each with the one before it in it twice, and the hole at the bottom | matched; none | 300 parts |
+| one and many | one hole in 10000 parts; 5000 holes in one part, each filled by another | every value; none where one is another | one hole in |
+| nested | `f(-?h) + g(?h) + k(...)`, 2000 deep, in two orders | every value; none with another at the bottom | a sum in a part |
+
 ## Running a match: `match_edge_run_tests.sysl`
 
 | Rule | Case | Expected | Test |

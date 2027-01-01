@@ -381,5 +381,6 @@ its rows:
 | products: factors, and the numbers of filled parts | `product` | match edge |
 | powers, `exact_root` at every size, denominators | `power` | match edge |
 | parts, what is left over, multiples | `part` | match edge |
+| which shaped part goes first: the group of each kind of part, of what is built, and of what is left to fill; many, deep and shared | `order` | match edge order |
 | a match ended, let go, beside others, refused anywhere; `fill` and `replace` refused | `run` | match edge |
 | time: many, and shared parts; a high root | `size` | match edge size |
