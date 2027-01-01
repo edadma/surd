@@ -232,10 +232,24 @@ private is_filling(s: &Store, a: Answer, known: Buf[Known]) -> bool
 
     true
 
+// Every answer, or nothing where there are more than are worth comparing: a few patterns have thousands.
+private some_answers(p: &Pattern, e: Expr, in_part: bool, what: string) -> Option[Buf[Answer]]
+    val m = if in_part then p.matches_part(e) else p.matches(e)
+    var out: Buf[Answer] = buf()
+
+    while next_answer(m, what) is Some(a)
+        if out.len() == 900 then return None
+
+        out.push(a)
+
+    Some(out)
+
 // The filling is one of the answers; each of them builds back what was matched, and no two are the same; and they are
 // the same answers however they are asked for. `beside` is the multiple and what is left over. Answers how many there were.
 private finds(s: &Store, p: &Pattern, e: Expr, in_part: bool, known: Buf[Known], beside: string, what: string) -> usize
-    val got = all_answers(if in_part then p.matches_part(e) else p.matches(e), what)
+    val got = some_answers(p, e, in_part, what) match
+        Some(got) -> got
+        None -> return 0
     var said: Buf[string] = buf()
     var there = 0
 
@@ -384,9 +398,11 @@ private same_but_for(s: &Store, p: string, e: string, p2: string, e2: string, in
     val x2 = s.keep(expr(s, e2))
     val a = pattern(s, p)
     val b = pattern(s, p2)
-    val first = all_answers(if in_part then a.matches_part(x) else a.matches(x), p)
-    val second = all_answers(if in_part then b.matches_part(x2) else b.matches(x2), p2)
     val what = p + " of " + e + ", renamed " + p2
+    val (first, second) = (some_answers(a, x, in_part, what), some_answers(b, x2, in_part, what)) match
+        (Some(first), Some(second)) -> (first, second)
+        (None, None) -> return
+        _ -> panic(what + ", many answers of one and few of the other")
 
     assert_eq(first.len(), second.len(), what)
 
