@@ -311,7 +311,8 @@ private has_factor_twice(e: Expr) -> bool = e match
 
 // Equal factors are always one power.
 private wrong_factors(t: &Tree) -> Option[string]
-    val e = built(new_store(), t) match
+    val s = new_store()
+    val e = built(s, t) match
         Ok(e) -> e
         Err(_) -> return None
 

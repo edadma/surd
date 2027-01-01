@@ -6,8 +6,8 @@ import sysl.buf.{Buf, buf}
 // Trees made at random from a seed, the same every time.
 //
 // They are made to meet: a case draws its bases from a pool of three, so that the operands of one sum or
-// product share them, and its exponents from those the rules tell apart. Half the exponents are of a pool of two,
-// which are not literal integers, or are a number times one of them, so that one power comes up again and again.
+// product share them, and its exponents from those the rules tell apart. A quarter of the powers are the first base
+// to one of two exponents that are not literal integers, so that one such power comes up again and again.
 struct Maker
     state: u64
     pool: Buf[&Tree]
@@ -47,8 +47,8 @@ struct Maker
         for _ in 0..<3 do self.pool.push(self.base())
 
         self.exponents = buf()
-        self.exponents.push(self.one_of(["i", "n", "i*j", "2*i - 4", "i + 1", "-n"]))
         self.exponents.push(self.one_of(["y", "1/2", "-2/3", "x - 3/2", "1/z", "1/2*i", "y*n"]))
+        self.exponents.push(self.one_of(["i", "n", "i*j", "2*i - 4", "i + 1", "-n"]))
 
     shared(*self) -> &Tree = self.pool[self.below(self.pool.len())]
 
@@ -60,14 +60,14 @@ struct Maker
     power(*self) -> &Tree
         val base = self.shared()
 
-        self.below(6) match
+        self.below(8) match
             0 | 1 -> base
-            2 | 3 -> To(base, self.exponent())
-            4 -> To(base, self.shared_exponent())
+            2 | 3 | 4 -> To(base, self.exponent())
+            5 -> To(base, self.shared_exponent())
             _ ->
-                val power = To(base, self.shared_exponent())
+                val again = To(self.pool[0], self.exponents[self.below(4) / 3])
 
-                if self.below(3) == 0 then To(power, self.one_of(["2", "3", "4", "2", "-1"])) else power
+                if self.below(4) == 0 then To(again, self.one_of(["2", "3", "4", "2", "-1"])) else again
 
     operand(*self) -> &Tree = self.below(12) match
         0 -> self.number()

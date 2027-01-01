@@ -93,10 +93,8 @@ impl Store
         val kind = if known.nonzero && integer_of(f.exp).is_some() then Int(1) else self.direction(f.exp)?
 
         nested_power(f.base) match
-            Some(g) -> if !known_integer(g.exp) then return Ok(Power(f, g, kind, f.exp))
-            None -> ()
-
-        Ok(Power(f, Factor(f.base, Int(1)), kind, f.exp))
+            Some(g) -> Ok(Power(f, g, kind, f.exp))
+            None -> Ok(Power(f, Factor(f.base, Int(1)), kind, f.exp))
 
     // The product of powers of one thing that combine: it to the sum of their exponents.
     private joined(*self, powers: []const Power) -> Result[Expr, Error]
