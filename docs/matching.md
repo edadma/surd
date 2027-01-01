@@ -95,22 +95,26 @@ not matter; and those filled by a denominator after it.
 
 A shaped part is in one of three groups, by what is in it, at any depth, around holes not yet filled:
 
-1. **Exact:** neither of the following, as `sin(?a)`, `f(x + ?a)` and `?b^?n`. The piece alone says what each hole is.
-2. **Divided:** somewhere a hole has a number other than 1 in front, or is to a literal power other than 1, as
-   `?a^2`, `f(-?a)` and `3*x*?a`. There is one value at most, and there may be none.
-3. **Shared:** somewhere a sum or a product has two or more parts with unfilled holes, as `2*?a*?b` and
-   `f(?a + ?b)`. There may be many values. A part that is also divided is shared.
+1. **Exact:** neither of the following, as `sin(?a)`, `f(x + ?a)`, `?b^?n` and `?a*?b` once `a` is filled.
+2. **Divided:** somewhere a hole by itself has a number other than 1 in front, or is to a literal power other than 1, or
+   both, as `f(-?a)`, `?a^2` and `3*?a^2`. There is one value at most, and there may be none.
+3. **Loose:** somewhere a sum or a product has two or more parts with unfilled holes, as `2*?a*?b` and `f(?a + ?b)`; or
+   a product of two or more factors has an unfilled hole, and a number other than 1 in front, as `3*x*?a`, and as
+   `2*?a*?b` still is once `a` is filled. A part that is also divided is loose.
 
 **The next shaped part is the first written of the lowest group there is.** The groups are found afresh after each
 part, since a hole it filled is no longer open; and a part whose last hole was filled is fixed, and is taken before any
 other shaped part.
 
 So `?a^2 + 2*?a*?b + ?b^2` matches `x^2 + x*y + 1/4*y^2`, with `x` and `1/2*y`, and then the other way round: both
-squares go before `2*?a*?b`, which then only has to be there. Taken in the order written, `2*?a*?b` would be matched
-with `b` unknown, and `2` does not divide `1`.
+squares go before `2*?a*?b`, which then only has to be there. Matched with `b` unknown it would fail, since `2` does
+not divide `1`.
 
-**Writing shaped parts in another order is meant to change only the order of the answers.** It is not so for bare
-holes, where the last one takes all that remains: `?u + ?v` and `?v + ?u` give different answers.
+**Writing shaped parts in another order mostly changes only the order of the answers, but it can change which there
+are.** Within a group the first written still goes first, and it may fail, or take a hole for something else, where
+another would have settled it: `f(x*?a) + g(?a)` does not match `f(x^2) + g(x)`, since a factor `x` is not in `x^2`,
+and `g(?a) + f(x*?a)` does. For bare holes it always matters, since the last one takes all that remains: `?u + ?v` and
+`?v + ?u` give different answers.
 
 ## Numbers in front of a hole
 
