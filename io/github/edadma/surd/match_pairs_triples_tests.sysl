@@ -55,6 +55,54 @@ multiple_of_parts_with_numbers()
     part("2*f(?a) + 3*g(?a)", "4*f(x) + 9*g(x)", [])
     part("f(?a) + 2*?a*?r", "3*f(x) + 12*x*y", ["a = x; r = 2*y; times 3"])
 
+@test("match pairs: a part with 0 in front that has several ways, before the part that says the multiple")
+multiple_after_a_choice()
+    val p = "1/(?a*?c) - 1/(?a*?c) + sin(?b) + cos(?b)"
+
+    part(p, "0*x^(-1)*y^(-1) + 3*sin(z) + 3*cos(z) + sin(w) + cos(w)",
+         ["a = x; c = y; b = w; plus 3*cos(z) + 3*sin(z)", "a = x; c = y; b = z; times 3; plus cos(w) + sin(w)",
+          "a = y; c = x; b = w; plus 3*cos(z) + 3*sin(z)", "a = y; c = x; b = z; times 3; plus cos(w) + sin(w)"])
+    part(p, "0*x^(-1)*y^(-1) + 3*sin(z) + 3*cos(z)", ["a = x; c = y; b = z; times 3", "a = y; c = x; b = z; times 3"])
+    part(p, "0*x^(-1)*y^(-1) + 3*sin(z) + 2*cos(z)", [])
+    whole(p, "0*x^(-1)*y^(-1) + sin(w) + cos(w)", ["a = x; c = y; b = w", "a = y; c = x; b = w"])
+
+@test("match pairs: a part that one with 0 in front has filled is fixed, and says what the multiple is")
+multiple_of_a_filled_part()
+    val p = "f(?a) - f(?a) + ?a + sin(?b)"
+
+    part(p, "0*f(x) + 3*x + 3*sin(y) + sin(z)", ["a = x; b = y; times 3; plus sin(z)"])
+    part(p, "0*f(2*x) + 6*x + 3*sin(y) + sin(z)", ["a = 2*x; b = y; times 3; plus sin(z)"])
+    part(p, "0*f(5) + 15 + 3*sin(y) + sin(z)", ["a = 5; b = y; times 3; plus sin(z)"])
+    part(p, "0*f(x + y) + 3*x + 3*y + 3*sin(y) + sin(z)", ["a = x + y; b = y; times 3; plus sin(z)"])
+    part(p, "0*f(2*x - 4*y + 6) - 3*x + 6*y - 9 - 3/2*sin(y) + sin(z)", ["a = 2*x - 4*y + 6; b = y; times -3/2; plus sin(z)"])
+    part(p, "0*f(x + y) + 3*x + 2*y + 3*sin(y)", [])
+    part(p, "0*f(0) + 3*x + 3*sin(y)", [])
+    part(p, "0*f(z) + 3*x + 3*sin(y)", [])
+    whole(p, "0*f(2*x) + 2*x + sin(y)", ["a = 2*x; b = y"])
+    none_whole(p, ["0*f(2*x) + 6*x + 3*sin(y)", "0*f(x) + sin(y)"])
+
+    part("f(?a) - f(?a) + ?a + ?r", "0*f(2*x) + 6*x + 3*y", ["a = 2*x; r = y; times 3"])
+
+    // Each way of filling it says another multiple.
+    part("f(?a + ?c) - f(?a + ?c) + ?a + sin(?b)", "0*f(x + 2*y) + 3*x + 4*y + 2*sin(w) + 3*sin(z)",
+         ["a = x; c = 2*y; b = z; times 3; plus 4*y + 2*sin(w)", "a = 2*y; c = x; b = w; times 2; plus 3*x + 3*sin(z)"])
+
+@test("match pairs: a filled power and a filled denominator whose numbers are taken out")
+numbers_of_filled_powers()
+    whole("f(?n)*2^?n*?r", "24*x*f(3)", ["n = 3; r = 3*x"])
+    whole("f(?n)*2^?n*?r", "4*x*f(y + 5/2)*2^(y + 1/2)", ["n = y + 5/2; r = x"])
+    whole("f(?n)*2^?n*?r", "5*x*f(-3)", ["n = -3; r = 40*x"])
+    none_whole("f(?n)*2^?n*?r", ["12*x*f(3)", "-8*x*f(3)", "8*f(3)", "6*x*f(y + 5/2)*2^(y + 1/2)"])
+    whole("f(?b)*?r/?b", "3*y*f(2*x + 2)*(x + 1)^(-1)", ["b = 2*x + 2; r = 6*y"])
+    none_whole("f(?b)*?r/?b", ["3*y*f(2*x + 2)*(x + 2)^(-1)", "3*y*f(0)"])
+
+@test("match pairs: 0 in front of a product, within a part and among the answers")
+zero_in_front()
+    part("1/?a - 1/?a", "0*x^(-1)*f(y)", ["a = x; by f(y)"])
+    part("?b^?n", "0*x^(-1)*y^(-1)", ["b = x; n = -1; by 0*y^(-1)", "b = y; n = -1; by 0*x^(-1)"])
+    part("sin(?a) + cos(?a)", "3*sin(x) + 3*cos(x) + 0*y^(-1)", ["a = x; times 3; plus 0*y^(-1)"])
+    part("?a^(-1)", "0*x^(-1)*f(y)", ["a = x; by 0*f(y)"])
+
 private replaced(p: string, e: string, by: string, expected: string)
     val s = new_store()
     val x = expr(s, e)

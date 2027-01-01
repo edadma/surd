@@ -201,12 +201,7 @@ impl Match
                 val p = self.piles[usize(pile)]
 
                 if p.has_number then Ok(self.carry(quotient(p.number, k))) else Ok(false)
-            ByTerm(pile, k, body) ->
-                val p = self.piles[usize(pile)]
-
-                term_in(p.terms, self.at(body)) match
-                    Some(i) -> Ok(self.carry(quotient(p.terms[i].coef, k)))
-                    None -> Ok(false)
+            ByTerm(pile, k, value) -> self.by_term(pile, k, self.at(value))
             Constant(pile, front) -> self.number(front) match
                 Some(k) ->
                     val p = self.piles[usize(pile)]
@@ -262,6 +257,22 @@ impl Match
         for i in 0..<p.args.len() do self.regs[usize(first) + i] = p.args[i]
 
         true
+
+    // The multiple is what the first piece of `k` times a value has over its own number: a term, or else the constant. A
+    // term with 0 in front says nothing. All the pieces are compared when they are taken.
+    private by_term(*self, pile: int, k: Number, value: Expr) -> Result[bool, Error]
+        val p = self.piles[usize(pile)]
+        var terms: Buf[Term] = buf()
+        val constant = self.pattern.store.gather_terms(Number.Int(0), value, &terms)?
+
+        for t in terms
+            if is_int(t.coef, 0) then continue
+
+            return term_in(p.terms, t.body) match
+                Some(i) -> Ok(self.carry(over(p.terms[i].coef, t.coef, k)))
+                None -> Ok(false)
+
+        Ok(!is_int(constant, 0) && p.has_number && self.carry(over(p.number, constant, k)))
 
     private carry(*self, m: Option[Number]) -> bool = m match
         Some(k) ->
@@ -463,7 +474,8 @@ impl Match
             if if i == count - 1 then !p.has_number else p.taken[i] then continue
 
             val number = if i == count - 1 then p.number else p.terms[i].coef
-            var multiple = self.multiple
+            // One that an earlier way left here is over when this step begins again after another choice.
+            var multiple = if settles then Number.Int(1) else self.multiple
 
             if way >= count
                 multiple = quotient(number, k) match
@@ -697,6 +709,9 @@ impl Match
 
         self.pattern.store.finish_product(p.number, factors)
 end Match
+
+// `n` over `a` and over `b`.
+private over(n: Number, a: Number, b: Number) -> Option[Number] = quotient(quotient(n, a)?, b)
 
 private none_taken(n: usize) -> Buf[bool]
     var out: Buf[bool] = buf()

@@ -112,6 +112,20 @@ private struct Pairs
 
                 parts.push(Both(k + "*" + shaped.p, k + "*" + shaped.e))
 
+            // Nothing is known of `f`, so 0 times it stays, and it is ahead of the part that says the multiple.
+            if self.chance(4)
+                val inside = self.argument(depth)
+
+                parts.insert(0, Both("0*f(" + inside.p + ")", "0*f(" + inside.e + ")"))
+
+            // A hole that one of those has filled.
+            self.again(false) match
+                Some(h) ->
+                    val k = self.pick(["1", "3", "(-1/2)"])
+
+                    parts.push(Both(k + "*" + h.p, k + "*" + h.e))
+                None -> ()
+
             if rest
                 if self.chance(2)
                     val h = self.single()
@@ -297,17 +311,20 @@ private completeness_of_parts(seed: u64, cases: int) -> usize
 
         val s = g.s
         val adds = g.chance(2)
-        val both = if adds then g.sum(1, false) else g.product(1, false)
+        val takes_all = adds && g.chance(3)
+        val both = if adds then g.sum(1, takes_all) else g.product(1, false)
         val p = pattern(s, both.p)
 
         // The first shaped part cannot tell a multiple from a number that a hole in it has.
         val times = if !adds || has_choice_of_number(p) then "1" else g.pick(["1", "3", "-1", "-2/3", "5"])
-        val more = if adds then g.pick(["7*w", "2*w^3 - 5", "w*k", "11*cos(w)"]) else g.pick(["w", "7", "w^3*k", "5*cos(w)"])
+        val more = if takes_all then "0" elif adds then g.pick(["7*w", "2*w^3 - 5", "w*k", "11*cos(w)"]) else g.pick(["w", "7", "w^3*k", "5*cos(w)"])
         val one = expr(s, both.e)
         val rest = expr(s, more)
         val e = s.keep(if adds then unwrapped(s.add(unwrapped(s.multiply(expr(s, times), one), "times"), rest), "add")
                        else unwrapped(s.multiply(one, rest), "multiply"))
-        val beside = if adds then (if times == "1" then "" else "times " + times + "; ") + "plus " + text(rest) else "by " + text(rest)
+        val multiple = if times == "1" then "" else "times " + times
+        val beside = if takes_all then multiple elif adds then (if multiple == "" then "" else multiple + "; ") + "plus " + text(rest)
+                     else "by " + text(rest)
         val what = both.p + " within " + text(e) + filling_text(g.known)
 
         answers += finds(s, p, e, true, g.known, beside, what)
