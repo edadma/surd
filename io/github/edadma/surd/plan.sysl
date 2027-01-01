@@ -55,9 +55,9 @@ private[surd] enum Step
     OpenSum(pile: int, from: int)
     OpenProduct(pile: int, from: Source, front: Front)
 
-    // The multiple is that of the constant, or of the piece with this body, over this number.
+    // The multiple is that of the constant over this number, or of the first piece of this number times a value.
     ByConstant(pile: int, k: Number)
-    ByTerm(pile: int, k: Number, body: int)
+    ByTerm(pile: int, k: Number, value: int)
 
     // Pieces that must be there: a constant, those of `k` times a value, and those of a power of two values.
     Constant(pile: int, front: Front)

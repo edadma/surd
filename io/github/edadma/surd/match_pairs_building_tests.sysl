@@ -1,0 +1,105 @@
+module io.github.edadma.surd
+@tests
+
+// The rules of expressions, in building a pattern and in building its answers: the rows of section C of
+// `docs/matching-interactions.md`, by which the tests are named.
+
+@test("match pairs C1 C2: a pattern whose sums are flattened and collected")
+built_sums()
+    whole("2*(?a + ?b)", "2*x + 6*y + 4", ["a = x; b = 3*y + 2", "a = 3*y; b = x + 2", "a = 2; b = x + 3*y"])
+    none_whole("2*(?a + ?b)", ["2*x + 3*y", "2*x", "x + y"])
+    whole("?a + 3 + ?a + ?b + 4", "6*x + 4*y + 7", ["a = 3*x; b = 4*y", "a = 2*y; b = 6*x"])
+    whole("?a + 3 + ?a + ?b + 4", "6*x + y + 7", ["a = 3*x; b = y"])
+    none_whole("?a + 3 + ?a + ?b + 4", ["6*x + 4*y + 4", "6*x + 7", "6*x + 4*y"])
+
+@test("match pairs C3: a pattern whose terms cancel and leave where they are defined")
+built_undefined_parts()
+    whole("1/?a - 1/?a", "0*x^(-1)", ["a = x"])
+    whole("1/?a - 1/?a", "0*x^(-1)*y^(-1)", ["a = x*y"])
+    none_whole("1/?a - 1/?a", ["x^(-1)", "0", "0*f(x)", "y + 0*x^(-1)"])
+    whole("?r + 1/x - 1/x", "y + 0*x^(-1)", ["r = y"])
+    none_whole("?r + 1/x - 1/x", ["y + x^(-1)", "y", "0*x^(-1)", "z + 0*y^(-1)"])
+    whole("?a - ?a + ?a", "x + y", ["a = x + y"])
+
+@test("match pairs C4 C5: what loses a hole, by each rule that can lose one")
+built_lost()
+    val s = new_store()
+
+    for (p, name) in [("?b - ?b + ?a - ?a", "?b"), ("?a + ?b - ?a", "?a"), ("0*?a", "?a"), ("0*?a*x^(-1)", "?a"), ("?a^0", "?a"),
+                      ("1^?a", "?a"), ("(?a*?b)^0", "?a"), ("?f(?a) - ?f(?a) + 0*?b", "?b"), ("0*f(?b - ?b + ?a)*x", "?b")]
+        pattern_or_error(s, p) match
+            Ok(made) -> panic(p + " is not refused, but is " + text(made.expr))
+            Err(e) -> assert_eq(e.describe(), "the pattern does not depend on " + name, p)
+
+@test("match pairs C6: a pattern whose factors combine, and the nearest whose do not")
+built_factors()
+    whole("(?a + 1)*(?a + 1)", "(x + 1)^2", ["a = x"])
+    none_whole("(?a + 1)*(?a + 1)", ["y*(x + 1)", "(x + 1)^3", "(x + 2)^2", "x + 1"])
+    whole("?a^2*?a^(-1)", "x^2*x^(-1)", ["a = x"])
+    whole("?a^2*?a^(-1)", "x^4*x^(-2)", ["a = x^2"])
+    none_whole("?a^2*?a^(-1)", ["x^2*y^(-1)", "x", "x^2*x^(-2)"])
+
+@test("match pairs C7: equal factors of a pattern are one power")
+built_equal_factors()
+    whole("?a^?n*?a^?n", "(y^z)^2", ["a = y; n = z"])
+    whole("?a^?n*?a^?n", "y^z*y^z", ["a = y; n = z"])
+    whole("?a^?n*?a^?n", "((x + 1)^z)^2", ["a = x + 1; n = z"])
+    none_whole("?a^?n*?a^?n", ["y^z", "x^(2*i)", "(y^z)^3", "y^z*w^z", "y^(2*z)", "x^4"])
+    whole("?a^?n*?a^?m*?a^?n", "y^x*(y^z)^2", ["a = y; n = z; m = x"])
+    whole("2^?a*2^?a", "2^(6*x)", ["a = 3*x"])
+    none_whole("2^?a*2^?a", ["2^x", "3^(6*x)", "(2^x)^x"])
+
+@test("match pairs C8: a pattern whose sum has its number taken out")
+built_sums_in_products()
+    whole("(2*?a + 2)^2", "(2*x + 2)^2", ["a = x"])
+    whole("(2*?a + 2)^2", "(6*x + 2)^2", ["a = 3*x"])
+    none_whole("(2*?a + 2)^2", ["(6*x + 3)^2", "(x + 1)^2", "(2*x + 2)^3"])
+    whole("(-?a - ?b)^2", "(x - y)^2", ["a = x; b = -y", "a = -y; b = x"])
+    whole("(2*?a + 2)*?b", "6*y*(x + 1)", ["a = x; b = 3*y"])
+    none_whole("(2*?a + 2)*?b", ["3*y*(x + 1)", "6*y*(x + 2)", "2*x + 2"])
+
+@test("match pairs C9 C10 C16: answers that are built by taking a number in, and with 0 in front")
+built_answers()
+    whole("?u*?v", "2*y*(x + 1)", ["u = 2; v = y*(x + 1)", "u = y; v = 2*x + 2", "u = x + 1; v = 2*y"])
+    whole("?u*?v", "0*x^(-1)*y^(-1)",
+          ["u = 0; v = x^(-1)*y^(-1)", "u = x^(-1); v = 0*y^(-1)", "u = y^(-1); v = 0*x^(-1)"])
+    whole("?u + ?v", "x + 0*y^(-1)", ["u = x; v = 0*y^(-1)", "u = 0*y^(-1); v = x"])
+
+@test("match pairs C11 C12: powers of numbers, and the whole part of an exponent")
+built_powers_of_numbers()
+    whole("0^?a", "0^x", ["a = x"])
+    whole("0^?a", "0^(1/2)", ["a = 1/2"])
+    none_whole("0^?a", ["0", "1", "x^0", "2^x"])
+    whole("2^(?a + 3)", "2^(x + 3)", ["a = x"])
+    whole("2^(?a + 3)", "2^(x + 7/2)", ["a = x + 1/2"])
+    none_whole("2^(?a + 3)", ["2^(x + 5)", "2^(x + 2)", "8", "3^(x + 3)"])
+    part("2^(?a + 3)", "2^(x + 5)", ["a = x; by 4"])
+    whole("2^(?a + 1/2)", "2^(x + 1/2)", ["a = x"])
+    none_whole("2^(?a + 1/2)", ["2^(x + 5/2)", "2^(x + 1/3)", "2^(1/2)"])
+
+@test("match pairs C13 C14: powers of powers, and of products")
+built_powers_of_powers()
+    whole("(?a^2)^3", "x^12", ["a = x^2"])
+    none_whole("(?a^2)^3", ["x^3", "x^(-6)", "x^9"])
+    whole("(?a^(-1))^(-1)", "(x^(-1))^(-1)", ["a = x"])
+    whole("(?a^(-1))^(-1)", "(x^(-2))^(-1)", ["a = x^2"])
+    none_whole("(?a^(-1))^(-1)", ["x", "x^(-1)", "(x^2)^(-1)", "(x^(-1))^(-2)"])
+    whole("(2*?a*?b)^3", "8*x^3*y^6", ["a = x; b = y^2", "a = y^2; b = x"])
+    none_whole("(2*?a*?b)^3", ["216*x^3*y^6", "8*x^3", "8*x^3*y^5", "x^3*y^6"])
+    part("(2*?a*?b)^3", "216*x^3*y^6", ["a = x; b = y^2; by 27", "a = y^2; b = x; by 27"])
+    whole("(2*?a)^3", "216*x^3*y^6", ["a = 3*x*y^2"])
+    part("(2*?a)^3", "216*x^3*y^6", ["a = x; by 27*y^6", "a = y^2; by 27*x^3"])
+
+@test("match pairs C15: the order written, where building would put the parts in another")
+built_in_order()
+    whole("?c*?a*?b", "x*y*z", ["c = x; a = y; b = z", "c = x; a = z; b = y", "c = y; a = x; b = z", "c = y; a = z; b = x",
+                                "c = z; a = x; b = y", "c = z; a = y; b = x"])
+    whole("?b + ?a + ?b", "2*x + y", ["b = x; a = y"])
+    whole("(?b*?a)^2", "x^2*y^2", ["b = x; a = y", "b = y; a = x"])
+    whole("?a + ?b - ?a + ?c + ?a", "x + y + z", ["a = x; b = y; c = z", "a = x; b = z; c = y", "a = y; b = x; c = z",
+                                                  "a = y; b = z; c = x", "a = z; b = x; c = y", "a = z; b = y; c = x"])
+
+@test("match pairs C17: a set is not used in building a pattern")
+built_without_sets()
+    none_whole("((?a: Positive)^?n)^2", ["b^(2*x)", "b^x", "(y^z)^2"])
+    whole("(?a^?n)^2", "(y^z)^2", ["a = y; n = z"])

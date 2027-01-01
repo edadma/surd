@@ -1,0 +1,451 @@
+module io.github.edadma.surd
+@tests
+
+import sysl.buf.{Buf, buf}
+
+// Patterns made beside a filling that `docs/matching.md` allows, the same every time.
+//
+// **A pattern and an expression are written together**, each part of the one beside what it is to match, so what is
+// expected comes from neither matcher. A part is kept only where building leaves the pieces of its parts apart, since
+// only then does the spec promise that the filling is found.
+
+// What a hole stands for. `single` may be one piece of a sum and of a product, and `plain` may be the base of a power
+// that is matched base to base.
+private struct Known
+    name: string
+    value: string
+    single: bool
+    plain: bool
+
+// A part of a pattern, what it matches, and whether anything in it has a choice.
+private struct Both
+    p: string
+    e: string
+
+private struct Pairs
+    m: Maker
+    s: &Store
+    known: Buf[Known]
+
+    // Forgets every hole, and begins again in a store of its own.
+    start(*self)
+        self.s = new_store()
+        self.known = buf()
+
+    pick(*self, texts: []const string) -> string = texts[self.m.below(texts.len)]
+
+    chance(*self, n: usize) -> bool = self.m.below(n) == 0
+
+    fresh(*self, value: string, single: bool, plain: bool) -> Both
+        val n = self.known.len()
+        val name = HOLES[n % 20] + (if n < 20 then "" else HOLES[n / 20])
+
+        self.known.push(Known(name, value, single, plain))
+        Both("?" + name, "(" + value + ")")
+
+    // A hole met before, that may stand here.
+    again(*self, plain: bool) -> Option[Both]
+        if self.known.is_empty() || !self.chance(3) then return None
+
+        val k = self.known[self.m.below(self.known.len())]
+
+        if k.single && (k.plain || !plain) then Some(Both("?" + k.name, "(" + k.value + ")")) else None
+
+    base(*self) -> Both = self.again(true) match
+        Some(b) -> b
+        None -> self.fresh(self.pick(["x", "y", "z", "b", "i", "f(x)", "sin(y)", "g(x, 2)"]), true, true)
+
+    single(*self) -> Both = self.again(false) match
+        Some(b) -> b
+        None ->
+            if self.chance(3) then return self.base()
+
+            self.fresh(self.pick(["x^2", "y^3", "z^(1/2)", "y^z", "f(x)^2", "(y^z)^3", "h(x + 1)", "x^5"]), true, false)
+
+    // Anything at all may be an argument.
+    argument(*self, depth: int) -> Both = self.m.below(if depth == 0 then 4 else 9) match
+        0 | 1 -> self.single()
+        2 -> self.fresh(self.pick(["x + y", "-3*x", "7", "0", "5/6", "x - 1/y", "-x^2 + 3*y", "x*y", "0*x^(-1)", "1/x", "-1", "b^x"]), false, false)
+        3 ->
+            val t = self.pick(["x", "3", "x + y", "2*x*y", "1/x"])
+
+            Both(t, t)
+        4 | 5 -> self.sum(depth - 1, self.chance(2))
+        6 | 7 -> self.product(depth - 1, self.chance(2))
+        _ -> self.call(depth - 1)
+
+    call(*self, depth: int) -> Both
+        if self.chance(5)
+            val inside = self.argument(depth)
+
+            return Both("?F(" + inside.p + ")", "g(" + inside.e + ")")
+
+        val name = self.pick(["f", "g", "sin", "h"])
+        val one = self.argument(depth)
+
+        if name == "sin" || self.chance(2) then return Both(name + "(" + one.p + ")", name + "(" + one.e + ")")
+
+        val two = self.argument(depth)
+
+        Both(name + "(" + one.p + ", " + two.p + ")", name + "(" + one.e + ", " + two.e + ")")
+
+    // The parts in an order of their own, but for `last`, which is after every other hole.
+    private joined(*self, parts: Buf[Both], with: string) -> Both
+        var p = ""
+        var e = ""
+
+        for i in 0..<parts.len()
+            p = p + (if i > 0 then with else "") + "(" + parts[i].p + ")"
+            e = e + (if i > 0 then with else "") + "(" + parts[i].e + ")"
+
+        Both(p, e)
+
+    // A sum of two parts or more. With `rest` there is a hole that takes all that remain.
+    sum(*self, depth: int, rest: bool) -> Both
+        loop
+            val before = self.known.len()
+            var parts: Buf[Both] = buf()
+
+            for _ in 0..<1 + self.m.below(2) + (if rest then 0 else 1)
+                val shaped = if depth > 0 && self.chance(3) then self.product(depth - 1, self.chance(2)) else self.call(depth)
+                val k = self.pick(["1", "1", "3", "(-2)", "1/2", "(-1)"])
+
+                parts.push(Both(k + "*" + shaped.p, k + "*" + shaped.e))
+
+            // Nothing is known of `f`, so 0 times it stays, and it is ahead of the part that says the multiple.
+            if self.chance(4)
+                val inside = self.argument(depth)
+
+                parts.insert(0, Both("0*f(" + inside.p + ")", "0*f(" + inside.e + ")"))
+
+            // A hole that one of those has filled.
+            self.again(false) match
+                Some(h) ->
+                    val k = self.pick(["1", "3", "(-1/2)"])
+
+                    parts.push(Both(k + "*" + h.p, k + "*" + h.e))
+                None -> ()
+
+            if rest
+                if self.chance(2)
+                    val h = self.single()
+                    val k = self.pick(["1", "2", "(-1)", "5"])
+
+                    parts.push(Both(k + "*" + h.p, k + "*" + h.e))
+
+                val h = self.fresh(self.pick(["x + 3*y - 5", "4*z", "w", "7", "2*w + 1/x", "3*sin(w) + 2", "3*w + 0*x^(-1)"]), false, false)
+                val k = self.pick(["1", "1", "3", "(-1)"])
+
+                parts.push(Both(k + "*" + h.p, k + "*" + h.e))
+
+            val all = self.joined(parts, " + ")
+
+            if self.apart(all, parts, true) then return all
+
+            while self.known.len() > before do self.known.pop()
+
+    // A product of two parts or more, the same way.
+    product(*self, depth: int, rest: bool) -> Both
+        loop
+            val before = self.known.len()
+            var parts: Buf[Both] = buf()
+            val below = self.chance(4)
+            val numbered = below && depth == 2 && self.chance(2)
+
+            for _ in 0..<1 + self.m.below(2) + (if rest then 0 else 1)
+                parts.push(self.m.below(5) match
+                    0 | 1 -> self.call(depth)
+                    2 ->
+                        val c = self.call(depth)
+                        val n = self.pick(["2", "3", "(-2)", "(1/2)"])
+
+                        Both("(" + c.p + ")^" + n, "(" + c.e + ")^" + n)
+                    3 ->
+                        val b = self.base()
+                        val n = self.fresh(self.pick(["2", "3", "4", "z", "1/2", "i"]), false, false)
+
+                        Both(b.p + "^" + n.p, b.e + "^" + n.e)
+                    _ ->
+                        val b = self.single()
+                        val n = self.pick(["2", "3"])
+
+                        Both(b.p + "^" + n, b.e + "^" + n))
+
+            if rest
+                if self.chance(2) then parts.push(self.single())
+
+                parts.push(self.fresh(self.pick(if numbered then ["x*w^2", "5*w", "7", "-5*w*f(w)"]
+                                                else ["x*w^2", "5*w", "7", "w", "3*w*f(w)", "2*w + 2", "x*y*w"]), false, false))
+
+            // The line under which a denominator is, and a number in front, which would not divide that denominator's.
+            val k = if below then "1" else self.pick(["1", "1", "3", "(-2)", "1/2"])
+
+            if below
+                // A number below the line only where no other is, in front or above it, that it would cancel with.
+                val d = self.fresh(self.pick(if numbered then ["4*z^2", "9", "2*f(w)^3"] else ["y", "z^2", "y^2*w", "f(w)^3"]), false, false)
+
+                parts.push(Both("1/" + d.p, "1/" + d.e))
+
+            val inside = self.joined(parts, "*")
+            val all = Both(k + "*" + inside.p, k + "*" + inside.e)
+
+            if self.apart(all, parts, false) && (!below || rest) then return all
+
+            while self.known.len() > before do self.known.pop()
+
+    // Whether building leaves the parts of a pattern, and the pieces of what they match, apart.
+    apart(*self, all: Both, parts: Buf[Both], of_sum: bool) -> bool
+        val made = pattern_or_error(self.s, all.p) match
+            Ok(p) -> p.expr
+            Err(_) -> return false
+        val e = built(self.s, read(all.e)) match
+            Ok(e) -> e
+            Err(_) -> return false
+        var pieces: usize = 0
+
+        for b in parts
+            val one = built(self.s, read(b.e)) match
+                Ok(one) -> one
+                Err(_) -> return false
+
+            pieces += pieces_of(one, of_sum)
+
+        pieces_of(made, of_sum) == parts.len() && pieces_of(e, of_sum) == pieces
+end Pairs
+
+// Terms and a constant, or factors: the number of a product is no factor.
+private pieces_of(e: Expr, of_sum: bool) -> usize = e match
+    Sum(p) -> if of_sum then p.terms.len() + (if sh.sysl.dal.sign(p.constant) == 0 then 0usize else 1usize) else 1
+    Prod(p) -> if of_sum then 1 else p.factors.len()
+    Int(_) -> if of_sum then 1 else 0
+    Num(_) -> if of_sum then 1 else 0
+    _ -> 1
+
+// Whether an answer has exactly the values a pattern was made with.
+private is_filling(s: &Store, a: Answer, known: Buf[Known]) -> bool
+    for b in a.holes
+        b.found match
+            Value(e) ->
+                for k in known
+                    if k.name == b.name && !same(e, expr(s, k.value)) then return false
+            Function(f) -> if f != "g" then return false
+
+    true
+
+// Every answer, or nothing where there are more than are worth comparing: a few patterns have thousands.
+private some_answers(p: &Pattern, e: Expr, in_part: bool, what: string) -> Option[Buf[Answer]]
+    val m = if in_part then p.matches_part(e) else p.matches(e)
+    var out: Buf[Answer] = buf()
+
+    while next_answer(m, what) is Some(a)
+        if out.len() == 900 then return None
+
+        out.push(a)
+
+    Some(out)
+
+// The filling is one of the answers; each of them builds back what was matched, and no two are the same; and they are
+// the same answers however they are asked for. `beside` is the multiple and what is left over. Answers how many there were.
+private finds(s: &Store, p: &Pattern, e: Expr, in_part: bool, known: Buf[Known], beside: string, what: string) -> usize
+    val got = some_answers(p, e, in_part, what) match
+        Some(got) -> got
+        None -> return 0
+    var said: Buf[string] = buf()
+    var there = 0
+
+    for a in got
+        val t = answer_text(a)
+
+        assert_eq(shape(put_back(s, p, a, what)), shape(e), what + ", put back: " + t)
+
+        for other in said do assert(other != t, what + ", twice: " + t)
+
+        said.push(t)
+
+        if is_filling(s, a, known) && t.ends_with(beside) then there += 1
+
+    assert(there == 1, s"$what, $there times in ${got.len()} answers")
+
+    // This collects, and so comes after the answers are done with.
+    row_of(s, p, e, in_part, said.view(), what)
+    got.len()
+
+private new_pairs(seed: u64) -> Pairs = Pairs(maker(seed), new_store(), buf())
+
+// What the patterns were made with, for a message.
+private filling_text(known: Buf[Known]) -> string
+    var out = ""
+
+    for k in known do out = out + ", " + k.name + " = " + k.value
+
+    out
+
+private completeness(seed: u64, cases: int) -> usize
+    var g = new_pairs(seed)
+    var answers: usize = 0
+
+    for _ in 0..<cases
+        g.start()
+
+        val s = g.s
+        val both = g.m.below(3) match
+            0 -> g.sum(2, true)
+            1 -> g.product(2, true)
+            _ -> g.call(2)
+        val what = both.p + " against " + both.e + filling_text(g.known)
+
+        answers += finds(s, pattern(s, both.p), s.keep(expr(s, both.e)), false, g.known, "", what)
+
+    answers
+
+@test("match pairs generated: a filling that the spec allows is among the answers, once, however they are asked for")
+complete_whole()
+    val answers = completeness(0x1234567890abcdef, 1500)
+
+    assert(answers > 1900, s"only $answers answers")
+
+private has_choice_of_number(p: &Pattern) -> bool = p.expr match
+    Sum(q) ->
+        for t in q.terms
+            t.body match
+                Prod(r) ->
+                    for f in r.factors
+                        if f.base is Sym(h) && f.exp is Int(1) && h.name[0] == u8('?') then return true
+                _ -> ()
+
+        false
+    _ -> false
+
+private completeness_of_parts(seed: u64, cases: int) -> usize
+    var g = new_pairs(seed)
+    var answers: usize = 0
+
+    for _ in 0..<cases
+        g.start()
+
+        val s = g.s
+        val adds = g.chance(2)
+        val takes_all = adds && g.chance(3)
+        val both = if adds then g.sum(1, takes_all) else g.product(1, false)
+        val p = pattern(s, both.p)
+
+        // The first shaped part cannot tell a multiple from a number that a hole in it has.
+        val times = if !adds || has_choice_of_number(p) then "1" else g.pick(["1", "3", "-1", "-2/3", "5"])
+        val more = if takes_all then "0" elif adds then g.pick(["7*w", "2*w^3 - 5", "w*k", "11*cos(w)"]) else g.pick(["w", "7", "w^3*k", "5*cos(w)"])
+        val one = expr(s, both.e)
+        val rest = expr(s, more)
+        val e = s.keep(if adds then unwrapped(s.add(unwrapped(s.multiply(expr(s, times), one), "times"), rest), "add")
+                       else unwrapped(s.multiply(one, rest), "multiply"))
+        val multiple = if times == "1" then "" else "times " + times
+        val beside = if takes_all then multiple elif adds then (if multiple == "" then "" else multiple + "; ") + "plus " + text(rest)
+                     else "by " + text(rest)
+        val what = both.p + " within " + text(e) + filling_text(g.known)
+
+        answers += finds(s, p, e, true, g.known, beside, what)
+
+    answers
+
+@test("match pairs generated: a filling within a part, with its multiple and what is left over, is among the answers")
+complete_part()
+    val answers = completeness_of_parts(0xfeed5eed12345678, 1500)
+
+    assert(answers > 1700, s"only $answers answers")
+
+// Names
+
+// A text with its names changed: those after a `?` by `hole`, and the others by `other`.
+private renamed(t: string, hole: &Fn(string) -> string, other: &Fn(string) -> string) -> string
+    var out = ""
+    var at: usize = 0
+
+    while at < t.len
+        val from = at
+
+        while at < t.len && (t[at] >= u8('a') && t[at] <= u8('z') || t[at] >= u8('A') && t[at] <= u8('Z')) do at += 1
+
+        if at > from
+            val name = t[from..<at]
+
+            out = out + (if from > 0 && t[from - 1] == u8('?') then hole(name) else other(name))
+        else
+            out = out + t[at..<at + 1]
+            at += 1
+
+    out
+
+private changed(name: string, from: []const string, to: []const string) -> string
+    for i in 0..<from.len
+        if from[i] == name then return to[i]
+
+    name
+
+private val HOLES: [21]string = ["a", "b", "c", "d", "e", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "F"]
+private val TURNED: [21]string = ["zz", "zy", "zx", "zw", "ze", "zk", "yl", "ym", "yn", "yo", "p", "oq", "or", "ns", "nt", "mu", "lv", "kw",
+                                  "bx", "ay", "C"]
+
+// The same order, and the same sets.
+private val NAMES: [12]string = ["b", "i", "k", "w", "x", "y", "z", "f", "g", "h", "sin", "cos"]
+private val OTHERS: [12]string = ["c", "j", "l", "p", "q", "r", "s", "fa", "ga", "ha", "sin", "cos"]
+
+private stays_so(name: string) -> string = name
+
+private turned_hole(name: string) -> string = changed(name, HOLES[..], TURNED[..])
+
+private other_name(name: string) -> string = changed(name, NAMES[..], OTHERS[..])
+
+private same_but_for(s: &Store, p: string, e: string, p2: string, e2: string, in_part: bool, other: &Fn(string) -> string)
+    val x = s.keep(expr(s, e))
+    val x2 = s.keep(expr(s, e2))
+    val a = pattern(s, p)
+    val b = pattern(s, p2)
+    val what = p + " of " + e + ", renamed " + p2
+    val (first, second) = (some_answers(a, x, in_part, what), some_answers(b, x2, in_part, what)) match
+        (Some(first), Some(second)) -> (first, second)
+        (None, None) -> return
+        _ -> panic(what + ", many answers of one and few of the other")
+
+    assert_eq(first.len(), second.len(), what)
+
+    for i in 0..<first.len()
+        assert_eq(first[i].holes.len(), second[i].holes.len(), what)
+
+        var values = ""
+        var values2 = ""
+
+        for j in 0..<first[i].holes.len()
+            values = values + "; " + renamed(found_text(first[i].holes[j].found), stays_so, other)
+            values2 = values2 + "; " + found_text(second[i].holes[j].found)
+
+        assert_eq(values2, values, what)
+        assert_eq(renamed(left_over_text(first[i]), stays_so, other), left_over_text(second[i]), what)
+
+private found_text(f: Found) -> string = f match
+    Value(e) -> text(e)
+    Function(name) -> name
+
+private left_over_text(a: Answer) -> string
+    val times = sh.sysl.dal.to_string(a.multiple)
+
+    a.rest match
+        Nothing -> times
+        Added(e) -> times + " plus " + text(e)
+        Multiplied(e) -> times + " by " + text(e)
+
+private renaming(seed: u64, cases: int)
+    var g = new_pairs(seed)
+
+    for _ in 0..<cases
+        g.start()
+
+        val s = g.s
+        val rest = g.chance(2)
+        val both = if g.chance(2) then g.sum(2, rest) else g.product(2, rest)
+
+        for in_part in [false, true]
+            // Holes alone, in an order that is not theirs, and then symbols and functions.
+            same_but_for(s, both.p, both.e, renamed(both.p, turned_hole, stays_so), both.e, in_part, stays_so)
+            same_but_for(s, both.p, both.e, renamed(both.p, stays_so, other_name), renamed(both.e, stays_so, other_name), in_part,
+                         other_name)
+
+@test("match pairs generated: renaming the holes in any order, or the symbols in theirs, changes only the names")
+renamed_holes_and_symbols() = renaming(0x0dd5eed0f00dcafe, 700)

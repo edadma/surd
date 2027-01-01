@@ -55,7 +55,8 @@ The parts of a sum or product pattern take pieces in this order:
 
 1. **Fixed parts,** with no holes or only holes already filled. Each piece of what the part builds must be there,
    exactly as it is, and there must be at least one: a part that builds 0 in a sum, or 1 in a product, matches
-   nothing. A part becomes fixed as soon as its last hole is filled, so the second part of `sin(?a) + ?a` is.
+   nothing. A part becomes fixed as soon as its last hole is filled, so the second part of `sin(?a) + ?a` is. In a
+   product it builds what it does as a factor, so `g(?a, ?a*?b)` matches `g(2*x + 2, 6*y*(x + 1))` with `3*y`.
 2. **Shaped parts,** such as `sin(?a)^2`, in the order written. Each takes one piece.
 3. **Denominators,** which are parts `?b^(-1)` of a product. See "Powers".
 4. **Holes with a set,** in the order written. Each takes one piece.
@@ -93,7 +94,8 @@ not matter; and those filled by a denominator after it.
 
 `k * ?a`, with `k` a number, matches a piece or a whole expression with coefficient `c` when `c / k` is positive,
 and is a whole number unless `k` is 1 or -1. For a sum, every coefficient must divide in this way, except that only
-the first need be positive. The constant counts as the last coefficient, and one of 0 is not the first.
+the first need be positive. The constant counts as the last coefficient, and one of 0, of a term or the constant, is
+not the first: `-?a` matches `0*x^(-1) - 3` with `0*x^(-1) + 3`.
 
 A number is its own coefficient, so `2 * ?a` matches `6` with `3`, and `?a - ?b` matches `x - 3`. With 1 for `k`
 there is nothing to take out: a hole takes a piece of any sign. Only `0` has a 0 to take out, which leaves 1.
@@ -152,14 +154,16 @@ takes all that remain leaves nothing over.
   and then `y^2`, leaving `x^2`. `?a^(-1)` takes the whole denominator.
 
 **The pieces of a sum may all carry the same multiple.** `3*sin(x)^2 + 3*cos(x)^2` becomes `3`. With `5` and `3` in
-front there is no match, and neither is there with a symbol in front; `factor` first.
+front there is no match, and neither is there with a symbol in front; `factor` first. When all of an expression is to be
+accounted for there is no multiple.
 
 - To match with the multiple `m` is to match the pattern `m*p`. So the numbers in front of holes are multiplied
   too: `x + ?r` in `3*x + 6*y` gives `2*y`, times 3, and in `3*x + 5*y` nothing.
 - **A fixed part says what the multiple is,** and there is only that one. Otherwise the first shaped part does: it is tried
   on every piece with no multiple, and then on every piece with the number, other than 1, that the piece has over
-  its own. The multiple may be negative or a fraction. A part with 0 in front says nothing, and leaves it to the next. Where all the parts are holes there is none, since a hole
-  takes the number itself.
+  its own. The multiple may be negative or a fraction. A part with 0 in front says nothing, and leaves it to the next, which is a fixed one if that
+  filled its holes: `f(?a) - f(?a) + ?a + ?r` in `0*f(2*x) + 6*x + 3*y` gives `2*x` and `y`, times 3. Where all the parts
+  are holes there is none, since a hole takes the number itself.
 
 A rule applies at the top of an expression. Looking inside is the work of a strategy.
 
@@ -177,6 +181,9 @@ can give them all. Asked again after this refusal, or after one for want of memo
   the fourteen there are.
 - Nothing is supplied that is not there: no `+ 0`, `* 1` or `^ 1`.
 - Numbers are not split: `?u * ?v` does not match `6`, nor `?u + ?v` match `5`.
+- The number in front of a product pattern is taken out by itself, and has to divide. It is not first put together with
+  the number of a denominator, or of a hole filled before: `2 * ?a / ?b` does not match `2/3*x*y^(-1)`, nor
+  `g(?a, 2 * ?a * ?b)` match `g(1/2*y, x*y)`.
 - No identity is used to find a match: `sin(?a)^2` does not match `1 - cos(x)^2`.
 - What would not give back what was matched is no answer. `x^(-2)` is the only root there could be of
   `(x^(-1))^(-2)`, but `(x^(-2))^(-1)` is another expression, so `?a^(-1)` does not match it, and a denominator
