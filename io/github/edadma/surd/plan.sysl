@@ -64,6 +64,9 @@ private[surd] enum Step
     Terms(pile: int, front: Front, value: int)
     Factors(pile: int, base: int, exp: int)
 
+    // The numbers of those powers, multiplied, are taken out of the coefficient.
+    Settled(pile: int)
+
     // A choice of one piece. `settles` is whether the piece may say what the multiple is; `plain` is whether the
     // exponent must be 1, as it must otherwise not be.
     ATerm(pile: int, k: Number, settles: bool, coef: int, body: int)
@@ -198,7 +201,6 @@ private enum Stage
     Shaped
     Filled
     Unders
-    Again
     Holes
 
 private enum Job
@@ -475,12 +477,10 @@ impl Planner
                     s.stage = Stage.Filled
                 Stage.Filled ->
                     self.take_filled(s)
+                    self.settle(s)
                     s.stage = Stage.Unders
                 Stage.Unders ->
                     self.unders(s)
-                    s.stage = Stage.Again
-                Stage.Again ->
-                    self.take_filled(s)
                     s.stage = Stage.Holes
                 Stage.Holes ->
                     self.bare_holes(s)
@@ -508,6 +508,9 @@ impl Planner
         else self.steps.push(Factors(s.pile, base, self.filled(side.exp)))
 
         s.done[i] = true
+
+    private settle(*self, s: &Sharing)
+        if !s.of_sum then self.steps.push(Settled(s.pile))
 
     // The next part that is neither filled nor a bare hole nor a reciprocal of one. Answers whether there was one that has to be
     // matched inside, for which there are jobs now, and one to come back here.
@@ -571,6 +574,8 @@ impl Planner
             self.steps.push(if i + 1 < open.len() then AnUnder(s.pile, out) else AllUnder(s.pile, out))
             self.bind(self.hole_of(s.sides[open[i]].base).unwrap(), out)
             s.done[open[i]] = true
+            self.take_filled(s)
+            self.settle(s)
 
     // The holes that are parts themselves: those with a set, and then the others, the last of which takes all there is.
     private bare_holes(*self, s: &Sharing)

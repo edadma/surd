@@ -62,7 +62,7 @@ private[surd] exact_root(c: Number, n: Number) -> Option[Number]
     if is_int(c, 0) || dal.sign(c) < 0 && is_even(n) then return None
 
     val size = dal.to_long(n) match
-        Some(k) -> if k > 0 then u64(k) else u64(0) - u64(k)
+        Some(k) -> if k > 0 then u64(k) elif k == long::Min then u64::Max else u64(-k)
         None -> u64::Max
     val q = dal.to_rational(c)?
     val above = whole_root(big.abs(q.numerator()), size)?

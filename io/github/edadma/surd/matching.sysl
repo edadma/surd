@@ -30,10 +30,19 @@ private struct Pile
     // How many terms or factors are not taken.
     left: usize
 
+    // The numbers of the fixed parts of a product that are still to be taken out of the coefficient.
+    owed: Number
+
+    // Whether a factor is the same as the one before it, which is not taken either. `x^n * x^n` has two such, and to take
+    // the second would give every answer again that the first gave.
+    tried_before(self, i: usize) -> bool =
+        i > 0 && !self.taken[i - 1] && order_factors(self.factors[i - 1], self.factors[i]) == 0
+
 // What to put back when a choice moves on.
 private enum Undo
     Piece(pile: int, i: usize)
     TheNumber(pile: int, was: Number, had: bool)
+    Owed(pile: int, was: Number)
 
 // A step that can go on from its `next`th way, with as many things to put back as there were before it.
 private struct Choice
@@ -67,7 +76,7 @@ impl Drop for Match
     drop(*self)
         self.pattern.store.let_go(self.place)
 
-private empty_pile(of_sum: bool) -> Pile = Pile(of_sum, Number.Int(0), false, buf(), buf(), buf(), 0)
+private empty_pile(of_sum: bool) -> Pile = Pile(of_sum, Number.Int(0), false, buf(), buf(), buf(), 0, Number.Int(1))
 
 private[surd] new_match(p: &Pattern, plan: Plan, e: Expr, most: usize) -> &Match
     var regs: Buf[Expr] = buf()
@@ -122,6 +131,10 @@ impl Match
 
                         p.number = was
                         p.has_number = had
+                    Owed(pile, was) ->
+                        val p = &self.piles[usize(pile)]
+
+                        p.owed = was
 
             self.step = c.step
             self.way = c.next
@@ -185,7 +198,7 @@ impl Match
             OpenSum(pile, from) -> self.at(from) match
                 Sum(p) ->
                     self.piles[usize(pile)] = Pile(true, p.constant, !is_int(p.constant, 0), p.terms, buf(),
-                                                   none_taken(p.terms.len()), p.terms.len())
+                                                   none_taken(p.terms.len()), p.terms.len(), Number.Int(1))
                     Ok(true)
                 _ -> Ok(false)
             OpenProduct(pile, from, front) -> Ok(self.open_product(pile, from, front))
@@ -196,14 +209,7 @@ impl Match
             ByTerm(pile, k, body) ->
                 val p = self.piles[usize(pile)]
 
-                // What the fixed part says may be more than one piece, or have a number of its own; its first will do.
-                var own: Buf[Term] = buf()
-
-                s.gather_terms(Number.Int(0), self.at(body), &own)?
-
-                if own.is_empty() then return Ok(false)
-
-                term_in(p.terms, own[0].body) match
+                term_in(p.terms, self.at(body)) match
                     Some(i) -> Ok(self.carry(quotient(p.terms[i].coef, k)))
                     None -> Ok(false)
             Constant(pile, front) -> self.number(front) match
@@ -217,6 +223,17 @@ impl Match
                 None -> Ok(false)
             Terms(pile, front, value) -> self.take_terms(pile, front, self.at(value))
             Factors(pile, base, exp) -> self.take_factors(pile, self.at(base), self.at(exp))
+            Settled(pile) ->
+                val p = self.piles[usize(pile)]
+
+                if is_int(p.owed, 1) then return Ok(true)
+
+                take_number(p.number, p.owed) match
+                    Some(c) ->
+                        self.set_number(pile, c, !is_int(c, 1))
+                        self.set_owed(pile, Number.Int(1))
+                        Ok(true)
+                    None -> Ok(false)
             ATerm(pile, k, settles, coef, body) -> self.a_term(pile, k, settles, coef, body)
             AFactor(pile, plain, base, exp) -> self.a_factor(pile, plain, base, exp)
             ARoot(pile, n, out) -> self.a_root(pile, n, out)
@@ -328,7 +345,8 @@ impl Match
             Some(c) ->
                 val factors = factors_of(self.at(from.body))
 
-                self.piles[usize(pile)] = Pile(false, c, !is_int(c, 1), buf(), factors, none_taken(factors.len()), factors.len())
+                self.piles[usize(pile)] = Pile(false, c, !is_int(c, 1), buf(), factors, none_taken(factors.len()), factors.len(),
+                                               Number.Int(1))
                 true
             None -> false
 
@@ -347,6 +365,12 @@ impl Match
         self.undo.push(TheNumber(pile, p.number, p.has_number))
         p.number = n
         p.has_number = has
+
+    private set_owed(*self, pile: int, n: Number)
+        val p = &self.piles[usize(pile)]
+
+        self.undo.push(Owed(pile, p.owed))
+        p.owed = n
 
     // Notes that the step can go on from this way.
     private choose(*self, next: usize)
@@ -398,7 +422,7 @@ impl Match
         Ok(true)
     end take_terms
 
-    // Every piece of a power, each exactly as it is but for the number, which is taken out of the coefficient.
+    // Every piece of a power, each exactly as it is but for its number, which is owed.
     private take_factors(*self, pile: int, base: Expr, exp: Expr) -> Result[bool, Error]
         val s = self.pattern.store
         val p = self.piles[usize(pile)]
@@ -411,9 +435,9 @@ impl Match
 
         if factors.is_empty() && is_int(k, 1) then return Ok(false)
 
-        val number = take_number(p.number, k) match
-            Some(c) -> c
-            None -> return Ok(false)
+        val owed = multiply_numbers(p.owed, k) match
+            Ok(c) -> c
+            Err(_) -> return Ok(false)
 
         for f in factors
             var found = false
@@ -425,7 +449,7 @@ impl Match
 
             if !found then return Ok(false)
 
-        if !is_int(k, 1) then self.set_number(pile, number, !is_int(number, 1))
+        if !is_int(k, 1) then self.set_owed(pile, owed)
 
         for i in places do self.take(pile, i)
 
@@ -482,7 +506,7 @@ impl Match
         val p = self.piles[usize(pile)]
 
         for i in self.way..<p.factors.len()
-            if p.taken[i] then continue
+            if p.taken[i] || p.tried_before(i) then continue
 
             self.try_way(i)?
 
@@ -523,13 +547,13 @@ impl Match
         for way in self.way..(p.factors.len())
             if way > 0 && p.taken[way - 1] then continue
 
+            val below = denominator(p.number)
+
+            if way == 0 && is_int(below, 1) then continue
+
             self.try_way(way)?
 
             if way == 0
-                val below = denominator(p.number)
-
-                if is_int(below, 1) then continue
-
                 val above = quotient(p.number, quotient(Number.Int(1), below).unwrap()).unwrap()
                 val e = s.box_number(below)?
 
@@ -619,7 +643,7 @@ impl Match
         val p = self.piles[usize(pile)]
 
         for way in self.way..(p.factors.len())
-            if if way == 0 then !p.has_number else p.taken[way - 1] then continue
+            if if way == 0 then !p.has_number else p.taken[way - 1] || p.tried_before(way - 1) then continue
 
             self.try_way(way)?
 

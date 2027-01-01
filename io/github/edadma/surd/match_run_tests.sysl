@@ -1,0 +1,497 @@
+module io.github.edadma.surd
+@tests
+
+import sh.sysl.dal.Number
+import sysl.buf.{Buf, buf}
+
+// How a match runs: one answer at a time, across collections, within limits, and at any size; and filling a pattern.
+
+private const DEEP: int = 50000
+
+private refused(r: Result[Option[Answer], Error], message: string, what: string) = r match
+    Ok(Some(a)) -> panic(what + " is not refused, but is " + answer_text(a))
+    Ok(None) -> panic(what + " is not refused, but there is none")
+    Err(e) -> assert_eq(e.describe(), message, what)
+
+private gives_next(m: &Match, expected: string) = next_answer(m, expected) match
+    Some(a) -> assert_eq(answer_text(a), expected)
+    None -> panic("there is no " + expected)
+
+@test("run: answers come one at a time, and a test is asked no further than the answer")
+one_at_a_time()
+    val s = new_store()
+    var asked: Buf[string] = buf()
+    val p = pattern_when(s, "?u + ?v", a ->
+        asked.push(answer_text(a))
+        asked.len() != 2)
+    val m = p.matches(expr(s, "w + x + y + z"))
+
+    assert_eq(asked.len(), 0)
+    gives_next(m, "u = w; v = x + y + z")
+    assert_eq(asked.len(), 1)
+    gives_next(m, "u = y; v = w + x + z")
+    assert_eq(asked.len(), 3)
+    gives_next(m, "u = z; v = w + x + y")
+    assert_eq(asked.len(), 4)
+    assert(next_answer(m, "the end").is_none())
+    assert(next_answer(m, "the end again").is_none())
+    assert_eq(asked.len(), 4)
+
+@test("run: the first answer does not build the others")
+first_is_cheap()
+    val s = new_store()
+    val p = pattern(s, "?u + ?v")
+    val e = total_of(s, many_symbols(s, 3000, NumberSet.Real).view())
+    val before = s.objects()
+    val m = p.matches(e)
+
+    assert(next_answer(m, "the first").is_some())
+    assert(s.objects() - before < 10, s"${s.objects() - before} objects for one answer")
+
+    val one = s.objects()
+
+    assert(next_answer(m, "the second").is_some())
+    assert(s.objects() - one < 10, s"${s.objects() - one} objects for another")
+
+@test("run: a match is good after a collection between every two answers, and so is its pattern")
+collected_between()
+    val s = new_store()
+    val cases = [("?u + ?v", "3*x + 5/6*y^2 + sin(z) - 7/3", false), ("f(?a + ?b, ?c*?d)", "f(x + 3*y, 5/6*z*x^3)", false),
+                 ("?a/(?b*?c)", "5/3*x*y^(-1)*z^(-2)", false), ("sin(?a) + cos(?b) + ?r", "sin(x) + sin(3*y) + cos(z) + cos(5*x) + z", false),
+                 ("?a^2 + ?b^2", "4*x^2 + 4*y^2 + 9*z^4", true), ("?b^?n", "3*x^5*y^(-2)*z^(1/2)", true),
+                 ("?f(?a)*?r", "sin(x)*cos(3*y)*g(5*z)", false), ("f(?a, ?b) + ?a*?b + ?r", "f(3*x, y) + 3*x*y + f(5, z) + 5*z + x", false)]
+
+    for (p, e, in_part) in cases
+        // What it gives when nothing is collected.
+        val plain = new_store()
+        val one = pattern(plain, p)
+        val want = all_answers(if in_part then one.matches_part(expr(plain, e)) else one.matches(expr(plain, e)), p)
+        val made = pattern(s, p)
+
+        s.collect()
+
+        val m = if in_part then made.matches_part(expr(s, e)) else made.matches(expr(s, e))
+
+        s.collect()
+
+        for a in want
+            val got = next_answer(m, p).unwrap()
+
+            assert_eq(answer_text(got), answer_text(a), p)
+            assert_eq(answer_shape(got), answer_shape(a), p)
+            assert_eq(shape(unwrapped(made.replace(got), p)), shape(expr(s, e)), p)
+            s.collect()
+
+            // New things where the old ones were.
+            expr(s, "7*a - 11*b + 13*sin(c)^5")
+
+        assert(want.len() > 1, p)
+        assert(next_answer(m, p).is_none())
+        s.collect()
+
+        // The pattern still works.
+        gives_answers(s, made, if in_part then made.matches_part(expr(s, e)) else made.matches(expr(s, e)), expr(s, e),
+                      texts(want).view(), p)
+
+private texts(all: Buf[Answer]) -> Buf[string]
+    var out: Buf[string] = buf()
+
+    for a in all do out.push(answer_text(a))
+
+    out
+
+@test("run: a test may collect")
+collected_within()
+    val s = new_store()
+    val p = pattern_when(s, "sin(?a) + 3*?b + ?r", a ->
+        val holds = same(a.value("b").unwrap(), expr(s, "5*y"))
+
+        s.collect()
+        expr(s, "7*a - 11*b + 13*sin(c)^5")
+        holds)
+    val m = p.matches(expr(s, "sin(x^3) + sin(z) + 6*x + 15*y - 9*z^3"))
+
+    gives_next(m, "a = x^3; b = 5*y; r = -9*z^3 + 6*x + sin(z)")
+    gives_next(m, "a = z; b = 5*y; r = -9*z^3 + 6*x + sin(x^3)")
+    assert(next_answer(m, "the end").is_none())
+
+@test("run: an answer that is kept is good after a collection and after its match")
+answer_kept()
+    val s = new_store()
+    val p = pattern(s, "?u + 3*?v")
+    val m = p.matches(expr(s, "x^3 + 6*y + 9*z"))
+    val a = next_answer(m, "it").unwrap()
+    val height = s.mark()
+    val u = s.keep(a.value("u").unwrap())
+    val v = s.keep(a.value("v").unwrap())
+
+    assert(next_answer(m, "it").is_none())
+    s.collect()
+    is(u, "x^3", "[1; x^3]")
+    is(v, "2*y + 3*z", "{0; 2 y, 3 z}")
+    s.release_to(height)
+
+@test("run: matches and patterns let go of what they held, in any order, and hold nothing of each other's")
+held_and_let_go()
+    val s = new_store()
+
+    s.collect()
+    assert_eq(s.objects(), 0)
+
+    val p = pattern(s, "f(?a + 5*x)")
+
+    s.collect()
+
+    val of_pattern = s.objects()
+
+    assert(of_pattern > 0)
+    runs_two(s, p)
+    s.collect()
+    assert_eq(s.objects(), of_pattern)
+    makes_one(s)
+    s.collect()
+    assert_eq(s.objects(), of_pattern)
+    gives_answers(s, p, p.matches(expr(s, "f(5*x - 3*y)")), expr(s, "f(5*x - 3*y)"), ["a = -3*y"], "the pattern afterwards")
+
+private runs_two(s: &Store, p: &Pattern)
+    val q = pattern(s, "?u * ?v")
+    val long = q.matches(expr(s, "3*x*y^3"))
+
+    gives_next(long, "u = 3; v = x*y^3")
+    runs_one(s, p)
+    s.collect()
+
+    // In the place the other had.
+    val third = p.matches(expr(s, "f(5*x + z)"))
+
+    s.collect()
+    gives_next(long, "u = x; v = 3*y^3")
+    gives_next(third, "a = z")
+    gives_next(long, "u = y^3; v = 3*x")
+
+private runs_one(s: &Store, p: &Pattern)
+    val m = p.matches(expr(s, "f(5*x + 7*z^3)"))
+
+    s.collect()
+    gives_next(m, "a = 7*z^3")
+
+private makes_one(s: &Store)
+    assert(next_answer(pattern(s, "?u + ?v").matches(expr(s, "x + 7*y")), "it").is_some())
+
+@test("run: two matches of one pattern do not disturb each other")
+two_at_once()
+    val s = new_store()
+    val p = pattern(s, "?u + ?v")
+    val a = p.matches(expr(s, "x + 3*y"))
+    val b = p.matches(expr(s, "z - 5"))
+
+    gives_next(a, "u = x; v = 3*y")
+    gives_next(b, "u = z; v = -5")
+    gives_next(a, "u = 3*y; v = x")
+    gives_next(b, "u = -5; v = z")
+    assert(next_answer(a, "a").is_none())
+    assert(next_answer(b, "b").is_none())
+
+@test("limit: a way is a piece tried for a part, and past the most the match is refused and not ended")
+limited()
+    val s = new_store()
+    val p = pattern(s, "sin(?a) + ?r")
+    val none = expr(s, "x + 3*y + 5*z + cos(x)")
+
+    // Four pieces to try, in vain.
+    assert(next_answer(p.matches_within(none, 4), "four").is_none())
+
+    val m = p.matches_within(none, 3)
+
+    refused(m.next(), "too many ways to match", "three")
+    assert(next_answer(m, "three more").is_none())
+
+    // One at a time, each refused, until they are all tried.
+    val one = p.matches_within(none, 1)
+
+    for _ in 0..<3 do refused(one.next(), "too many ways to match", "one")
+
+    assert(next_answer(one, "the fourth").is_none())
+
+    val zero = p.matches_within(none, 0)
+
+    for _ in 0..<5 do refused(zero.next(), "too many ways to match", "none")
+
+@test("limit: it goes on to the same answers, and counts afresh for each")
+limited_and_resumed()
+    val s = new_store()
+    val p = pattern(s, "sin(?a) + cos(?a) + ?r")
+    val e = expr(s, "sin(x) + sin(y) + sin(z) + cos(z) + 5*x + cos(3*x)")
+    val m = p.matches_within(e, 2)
+    var refusals = 0
+    var found: Buf[string] = buf()
+
+    loop
+        m.next() match
+            Ok(Some(a)) -> found.push(answer_text(a))
+            Ok(None) -> break
+            Err(why) ->
+                assert_eq(why.describe(), "too many ways to match")
+                refusals += 1
+                s.collect()
+
+    // Of the six pieces `sin(z)` is the last, and `cos(?a)` is fixed by then and tries none.
+    assert_eq(refusals, 2)
+    assert_eq(found.len(), 1)
+    assert_eq(found[0], "a = z; r = 5*x + cos(3*x) + sin(x) + sin(y)")
+
+    // Each answer takes one way, so one is enough for all of them.
+    val many = pattern(s, "?u + ?v").matches_within(expr(s, "x + y + z"), 1)
+
+    gives_next(many, "u = x; v = y + z")
+    gives_next(many, "u = y; v = x + z")
+    gives_next(many, "u = z; v = x + y")
+    assert(next_answer(many, "the end").is_none())
+
+@test("limit: every kind of choice counts its ways")
+limits_of_each_choice()
+    val s = new_store()
+
+    // The ways to the first answer, or to none: with that many it is found, and with one fewer refused.
+    takes_ways(s, "?r + f(?a)", "x + y + f(z)", false, 3)
+    takes_ways(s, "3*?u + 5*?v + ?r", "x + 6*y + 10*z", false, 4)
+    takes_ways(s, "?r * f(?a)", "x*y*f(z)", false, 3)
+    takes_ways(s, "?r * ?a^3", "x^2*y^5*z^3", false, 3)
+    takes_ways(s, "?u * ?v", "x*y", false, 1)
+    takes_ways(s, "?a/(?b*?c)", "x*y^(-1)*z^(-1)", false, 2)
+    takes_ways(s, "?a/(?b*?c)", "x*y^(-1)/3", false, 1)
+    takes_ways(s, "sin(?a) + cos(?a)", "3*sin(x) + 3*cos(x)", true, 4)
+
+private takes_ways(s: &Store, p: string, e: string, in_part: bool, ways: usize)
+    val made = pattern(s, p)
+    val x = expr(s, e)
+
+    for n in [ways, ways - 1]
+        val m = if in_part then made.matches_part_within(x, n) else made.matches_within(x, n)
+
+        if n == ways then assert(next_answer(m, p).is_some(), p)
+        else refused(m.next(), "too many ways to match", s"$p with $n")
+
+@test("limit: a match that is not told tries a million")
+default_limit()
+    val s = new_store()
+
+    assert_eq(MOST_WAYS, 1000000)
+
+    // Three holes with a set that all but the last piece are in: about n^2/2 ways in vain.
+    val p = pattern(s, "(?a: Integer) + (?b: Integer) + (?c: Negative) + ?r")
+    val e = total_of(s, many_symbols(s, 1100, NumberSet.Integer).view())
+
+    refused(p.matches(e).next(), "too many ways to match", "1100 pieces")
+
+@test("run: a refusal for want of memory loses nothing")
+out_of_memory()
+    val s = new_store_within(1 << 20)
+    val p = pattern(s, "?u + ?v")
+    val e = expr(s, "3*x + 5/6*y^2 + sin(z)")
+    val m = p.matches(e)
+
+    gives_next(m, "u = 5/6*y^2; v = 3*x + sin(z)")
+
+    // Fill the heap.
+    loop
+        s.symbol("x", NumberSet.Real) match
+            Ok(_) -> ()
+            Err(_) -> break
+
+    refused(m.next(), "out of memory", "with no room")
+    refused(m.next(), "out of memory", "with no room still")
+    s.collect()
+    gives_next(m, "u = 3*x; v = 5/6*y^2 + sin(z)")
+    gives_next(m, "u = sin(z); v = 5/6*y^2 + 3*x")
+    assert(next_answer(m, "the end").is_none())
+
+@test("fill: a pattern is built with what an answer found, by every rule")
+filling()
+    val s = new_store()
+    val a = next_answer(pattern(s, "?f(?a) + ?b^?n").matches(expr(s, "sin(3*x) + y^5")), "it").unwrap()
+
+    for (p, e) in [("?a", "3*x"), ("?a - 3*x + 7", "7"), ("?n + 1", "6"), ("?b^(?n - 5)", "1"), ("(?a*?b)^2", "9*x^2*y^2"),
+                   ("?f(?b) - ?f(?a)", "-sin(3*x) + sin(y)"), ("x - 5", "x - 5"), ("g(?n, ?f(?f(?n)))", "g(5, sin(sin(5)))"),
+                   ("2*?a", "6*x")]
+        val got = unwrapped(pattern(s, p).fill(a), p)
+
+        assert_eq(text(got), e, p)
+        assert_eq(shape(got), shape(expr(s, e)), p)
+
+@test("fill: every hole is filled at once, so an answer that looks like a hole is left")
+filled_at_once()
+    val s = new_store()
+    val p = pattern(s, "f(?a, ?b)")
+    val a = next_answer(p.matches(call_of(s, "f", [real_symbol(s, "?b"), expr(s, "3*y")])), "it").unwrap()
+
+    is(unwrapped(pattern(s, "?a - 5*?b").fill(a), "it"), "?b - 15*y", "{0; 1 ?b, -15 y}")
+
+@test("fill: a hole nothing was found for is refused, and what cannot be built")
+filling_refused()
+    val s = new_store()
+    val a = next_answer(pattern(s, "?f(?a)").matches(expr(s, "sin(0)")), "it").unwrap()
+
+    for (p, message) in [("?b", "nothing was found for ?b"), ("?a + 3*?c", "nothing was found for ?c"),
+                         ("?f", "nothing was found for ?f"), ("?a(x)", "nothing was found for ?a"), ("1/?a", "division by zero")]
+        pattern(s, p).fill(a) match
+            Ok(e) -> panic(p + " is filled, as " + text(e))
+            Err(why) -> assert_eq(why.describe(), message, p)
+
+        pattern(s, p).replace(a) match
+            Ok(e) -> panic(p + " is filled, as " + text(e))
+            Err(why) -> assert_eq(why.describe(), message, p)
+
+    is(unwrapped(pattern(s, "?f(?a + 3)").fill(a), "it"), "sin(3)", "sin(3)")
+
+// `f` of it, `n` times.
+private nest(s: &Store, e: Expr, n: int) -> Expr
+    var out = e
+
+    for _ in 0..<n do out = call_of(s, "f", [out])
+
+    out
+
+private nested_pattern(s: &Store, name: string, n: int) -> &Pattern
+    var w = new_pattern(s)
+    var p = w.hole(name)
+
+    for _ in 0..<n do p = w.call("f", [p])
+
+    w.finish(p).unwrap()
+
+@test("size: a pattern and an expression nested deep")
+deep()
+    val s = new_store()
+    val p = nested_pattern(s, "a", DEEP)
+    val x = expr(s, "3*x - 5*y")
+    val e = nest(s, x, DEEP)
+    val m = p.matches(e)
+
+    s.collect()
+
+    val a = next_answer(m, "deep").unwrap()
+
+    is(a.value("a").unwrap(), "3*x - 5*y", "{0; 3 x, -5 y}")
+    assert(same(unwrapped(p.fill(a), "deep"), e))
+    assert(next_answer(m, "deep").is_none())
+
+    // One level short, and one too many.
+    assert(next_answer(p.matches(nest(s, expr(s, "x"), DEEP - 1)), "short").is_none())
+    assert(same(next_answer(p.matches(nest(s, expr(s, "x"), DEEP + 1)), "long").unwrap().value("a").unwrap(), expr(s, "f(x)")))
+
+@test("size: sums, products and powers nested deep in a pattern")
+deep_mixed()
+    val s = new_store()
+    var w = new_pattern(s)
+    var p = w.hole("a")
+    var e = expr(s, "3*z")
+
+    // x^3 * (y + sin(...)), with the hole at the bottom.
+    for _ in 0..<DEEP / 5
+        p = w.multiply(w.fixed(expr(s, "x^3")), w.add(w.fixed(expr(s, "y")), w.call("sin", [p])))
+        e = times(s, expr(s, "x^3"), plus(s, expr(s, "y"), call_of(s, "sin", [e])))
+
+    val made = w.finish(p).unwrap()
+    val m = made.matches(e)
+    val a = next_answer(m, "deep").unwrap()
+
+    is(a.value("a").unwrap(), "3*z", "[3; z^1]")
+    assert(same(unwrapped(made.fill(a), "deep"), e))
+    assert(next_answer(m, "deep").is_none())
+
+@test("size: a small pattern against an expression nested deep")
+deep_expression()
+    val s = new_store()
+    val p = pattern(s, "g(?a, ?a)")
+    val e = nest(s, expr(s, "x"), DEEP)
+    val m = p.matches(call_of(s, "g", [e, nest(s, expr(s, "x"), DEEP)]))
+
+    assert(same(next_answer(m, "deep").unwrap().value("a").unwrap(), e))
+    assert(next_answer(p.matches(call_of(s, "g", [e, nest(s, expr(s, "y"), DEEP)])), "deep").is_none())
+
+// `g(e, e)`, `n` times over: 2^n ways to the bottom, and `n` objects where they are shared.
+private doubled(s: &Store, e: Expr, n: int) -> Expr
+    var out = e
+
+    for _ in 0..<n do out = call_of(s, "g", [out, out])
+
+    out
+
+@test("size: shared parts are matched once and not once for each way to them")
+shared_parts()
+    val s = new_store()
+    var w = new_pattern(s)
+    var p = w.hole("a")
+
+    for _ in 0..<2000 do p = w.call("g", [p, p])
+
+    val made = w.finish(p).unwrap()
+    val e = doubled(s, expr(s, "3*x"), 2000)
+    val m = made.matches(e)
+    val a = next_answer(m, "shared").unwrap()
+
+    is(a.value("a").unwrap(), "3*x", "[3; x^1]")
+    assert(same(unwrapped(made.fill(a), "shared"), e))
+    assert(next_answer(m, "shared").is_none())
+
+    // One that differs at the bottom of its other side.
+    val odd = call_of(s, "g", [doubled(s, expr(s, "3*x"), 1999), doubled(s, expr(s, "5*x"), 1999)])
+
+    assert(next_answer(made.matches(odd), "odd").is_none())
+
+@test("size: sums, products and powers of shared parts, and a pattern written of them")
+shared_sums()
+    val s = new_store()
+    var w = new_pattern(s)
+    val y = w.fixed(expr(s, "y"))
+    var p = w.hole("a")
+    var e = expr(s, "3*x")
+
+    for _ in 0..<60
+        val q = w.call("h", [p])
+        val f = call_of(s, "h", [e])
+
+        p = w.multiply(w.add(w.add(q, y), q), w.power(y, q))
+        e = times(s, plus(s, plus(s, f, expr(s, "y")), f), to_the(s, expr(s, "y"), f))
+
+    val made = w.finish(p).unwrap()
+    val m = made.matches(e)
+    val a = next_answer(m, "shared").unwrap()
+
+    is(a.value("a").unwrap(), "3*x", "[3; x^1]")
+    assert(same(unwrapped(made.fill(a), "shared"), e))
+    assert(next_answer(m, "shared").is_none())
+
+    // Adding a part to itself over and over writes 2^60 of it, and is one term.
+    var v = new_pattern(s)
+    var twice = v.hole("a")
+
+    for _ in 0..<60 do twice = v.add(twice, twice)
+
+    val many = v.finish(twice).unwrap()
+
+    assert_eq(text(many.expr), "1152921504606846976*?a")
+
+@test("size: a wide sum and a wide product")
+wide()
+    val s = new_store()
+    val xs = many_symbols(s, 20000, NumberSet.Real)
+    val total = total_of(s, shuffled(xs.view()).view())
+    val p = pattern(s, "f(?a) + ?r")
+    val e = plus(s, total, expr(s, "f(3*x)"))
+    val m = p.matches(e)
+    val a = next_answer(m, "wide").unwrap()
+
+    is(a.value("a").unwrap(), "3*x", "[3; x^1]")
+    assert(same(a.value("r").unwrap(), total))
+    assert(next_answer(m, "wide").is_none())
+
+    val product = product_of(s, shuffled(xs.view()).view())
+    val q = pattern(s, "?a^3 * ?r")
+    val n = q.matches(times(s, product, expr(s, "x^3")))
+    val b = next_answer(n, "wide").unwrap()
+
+    is(b.value("a").unwrap(), "x", "x")
+    assert(same(b.value("r").unwrap(), product))
+    assert(next_answer(n, "wide").is_none())
