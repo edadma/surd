@@ -204,6 +204,97 @@ the questions it does not name.
 | generated: the order | generated trees: the order is total | the same: different expressions are neither the same nor printed alike |
 | generated: substitution | generated trees: substituting and building; two substitutions | subst: the structure may differ |
 
+## Matching
+
+The rules are in [`matching.md`](matching.md). `match_patterns_tests.sysl` has the tests named "pattern",
+`match_sums_tests.sysl` those named "matching" and "number", `match_products_tests.sysl` "product", "power",
+"denominator" and "taking out", `match_parts_tests.sysl` "part", "multiple" and "replace", and `match_run_tests.sysl`
+"run", "limit", "fill" and "size".
+
+Every test that uses `answers` or `part_answers` compares every answer in order, each hole's value by its text and its
+structure, and then that there are no more; that the pattern filled with each answer gives back what was matched; and
+that the expression and the pattern are unchanged. So each is a negative test of every answer it does not name.
+
+| Feature | Positive | Negative |
+|---|---|---|
+| a pattern is built by the rules for expressions | pattern: it is built by the rules | the same: nothing is known of a hole, with a set too |
+| `?a * ?a` is `?a^2`, `?a + ?a` is `2*?a` | pattern: ?a*?a and ?a + ?a | the same: `x*y`, `x + y` |
+| each function of `PatternWriter`, and `new_pattern` | pattern: each way of writing one | the refusals below |
+| a pattern that loses a hole | pattern: a hole that is still somewhere | pattern: what loses a hole is refused |
+| a pattern that cannot be built | pattern: each way of writing one | pattern: what cannot be built |
+| an expression with a symbol or function called as a hole | the same: `a?` is a name | pattern: a symbol or function of an expression |
+| one name for a function and a value | the same: `?f(?g)` | pattern: one name cannot stand for |
+| `?a` | pattern: a hole matches anything | none: there is nothing it does not match |
+| `?a: S`, each of the eight sets, and `known_in` | pattern: a hole with a set | the same: for each, those just outside it |
+| a set at one use of a hole, two sets | pattern: a set holds at every use | the same: one of the two not known |
+| a number, symbol or expression | pattern: a number, a symbol and any | the same: for each, one that is nearly it |
+| `f(p, q)` | pattern: a call matches a call | the same: order, name, and number of arguments |
+| choices in several arguments | pattern: a call with choices | none: it is about order, which is compared |
+| `?f(p)` | pattern: ?f(p) matches | the same: two arguments, none, no call |
+| a function hole used twice | pattern: a function hole used twice | the same: another function |
+| a hole used twice | pattern: a hole used twice | the same: another expression of the same value |
+| a part whose holes are filled | pattern: a part whose holes are filled | the same: matched the other way round |
+| a filled part that builds nothing | the same: `1/3` | pattern: a filled part that builds nothing |
+| `p when c` | pattern: when asks its test | the same: not known to hold, of one way and of all |
+| when a condition is asked, and of what | pattern: a when anywhere | the same: the first asked does not hold back the second |
+| the order written | pattern: the parts of a sum or product | the same: patterns not in the stored order |
+| the order written, where building took it apart | pattern: the order written is kept | the same |
+| `value`, `function`, `found` of an answer | pattern: an answer's holes by name | the same: the other kind, and no such hole |
+| the spec's tables | matching: the spec's table of sums; of numbers; the other rows | the same: the rows with no match |
+| a sum pattern matches only a sum | matching: a sum pattern matches only | the same: one of each other kind |
+| the pieces of a sum | matching: a sum's pieces | the same: too few |
+| a hole that is not the last takes one piece | matching: a hole that is not the last | the same: no answer with several |
+| fixed parts of a sum | matching: fixed parts of a sum | the same: another coefficient, sign or constant, and nothing left |
+| filled parts of a sum | matching: a part of a sum filled | the same: one piece missing, 0, numbers not added |
+| shaped parts of a sum | matching: shaped parts of a sum | the same: one over, another function or coefficient |
+| holes of a sum with a set | matching: holes of a sum with a set | the same: one over, and none in the set |
+| `k * ?a` | number: what a number in front | the same: sign, fraction, 0 |
+| `k * ?a` against a sum | number: of a sum every coefficient | the same: each coefficient in turn, and the constant |
+| `k * ?a` as part of a sum | number: in front of a hole | the same: a coefficient that does not divide |
+| `sin(2*?a)` | number: sin(2*?a) | the same: `sin(3*x)`, `sin(x)` |
+| `take_number` | taking out: a number | the same: every case with no answer |
+| `exact_root` | taking out: an exact root | the same: one above and one below a power |
+| a product pattern matches only a product | product: a product pattern | the same: one of each other kind |
+| the pieces of a product | product: the pieces are | the same |
+| two factors that are the same | product: two factors that are the same | the same: no answer twice |
+| the number in front of a product | product: the number in front | the same: sign, fraction, and nothing to take it |
+| fixed parts of a product | product: fixed parts | the same: another exponent, and nothing left |
+| filled parts of a product, and their numbers | product: a part filled; the numbers of filled parts | the same: 1, and numbers that do not divide |
+| shaped parts of a product | product: shaped parts | the same: another exponent or constant |
+| holes of a product with a set | product: holes with a set | the same: one over, and none in the set |
+| `?b ^ ?n` | power: ?b^?n matches | the same: exponent 1, another coefficient, two factors |
+| a base or exponent with a shape | power: a base or an exponent | the same: each of the two wrong |
+| `?a ^ k` | power: ?a^k takes a root | the same: each condition just missed, and a number |
+| `k * ?a ^ n` | power: the number in front | the same: sign, and a number that is no square |
+| `?a ^ k` with other parts | power: as one of several parts | the same: a number nothing takes |
+| a root that does not give back what was matched | the same: with an exponent of its own | power: a root that does not give back |
+| `?a / ?b` | denominator: ?a/?b takes | the same: no denominator, and nothing above the line |
+| a denominator beside other parts | denominator: with other parts | the same: a number nothing takes, a set |
+| several denominators | denominator: of several | the same: too few pieces |
+| a part filled by a denominator | denominator: a part that it fills | the same: not there |
+| what is left out | the rows above | matching: what is left out on purpose |
+| `matches_part` of a sum, and the rest | part: the pieces of a sum | the same: another argument; whole matching |
+| `matches_part` with holes; of fixed parts | part: a last hole takes all; fixed parts alone | the same: a power that is not there |
+| `matches_part` of a product, and what is left of the number | part: the factors of a product | the same: a number that does not divide |
+| a power by itself within a product | part: a power by itself | the same: no such exponent, no denominator |
+| which patterns match a part, and of what | part: only a sum pattern | the same: each kind against each other kind |
+| the multiple of a sum | multiple: the pieces of a sum may all | the same: two numbers, two signs, a symbol, whole matching |
+| the multiple that a fixed part says | multiple: a fixed part says | the same: another constant, 0, and the part missing |
+| the multiple and the numbers in front of holes | multiple: it multiplies | the same: a number that does not divide; holes alone |
+| the multiple that a shaped part says | multiple: a shaped part is tried | the same: no answer twice |
+| `replace` | replace: a rule's other side | the same: a rule that does not apply; fill: a hole nothing |
+| `next`: one at a time | run: answers come one at a time; the first answer | the same: nothing after the end, asked twice |
+| a match and a pattern across collections | run: a match is good after a collection; a test may collect | run: matches and patterns let go |
+| an answer that is kept | run: an answer that is kept | collect frees, in `store_tests.sysl` |
+| matches beside each other | run: two matches of one pattern | the same |
+| `matches_within`, `matches_part_within` | limit: a way is a piece | the same: one way fewer is refused |
+| a refused match goes on | limit: it goes on; run: a refusal for want of memory | the same: refused again, and then no answer lost |
+| what counts as a way, for each choice | limit: every kind of choice | the same: one way fewer |
+| `MOST_WAYS` | limit: a match that is not told | the same: refused, and not "none" |
+| `fill` | fill: a pattern is built; every hole at once | fill: a hole nothing was found for |
+| time and depth | size: nested deep; shared parts; wide | size: each with the nearest that does not match |
+| the same answers as a plain matcher | generated: the plain matcher, 12000 patterns on up to 24000 expressions | the same: the answers are compared in order, and counted |
+
 ## Features against each other
 
 `pairs_sums_tests.sysl`, `pairs_powers_tests.sysl`, `pairs_known_tests.sysl`, `pairs_uses_tests.sysl` and
@@ -223,6 +314,7 @@ must not apply.
 | building never collects | building never collects | collect frees |
 | `new_store` grows | a store grows | a store with a limit |
 | `new_store_within` | a limit is a number of bytes; the last block | a store with a limit; a store with no room |
+| `hold` and `let_go` | run: a match is good after a collection | run: matches and patterns let go |
 | collecting between any two steps | generated cases with a collection | the same: a refusal is the same refusal |
 
 ## Edge cases

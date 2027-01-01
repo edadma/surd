@@ -271,7 +271,7 @@ impl Match
     private carry(*self, m: Option[Number]) -> bool = m match
         Some(k) ->
             self.multiple = k
-            !is_int(k, 0)
+            true
         None -> false
 
     // The number in front of a source: of a constant, itself.
@@ -299,11 +299,10 @@ impl Match
                 Some(c) -> Ok(self.put(out, if_built(s.with_coefficient(c, e))?))
                 None -> Ok(false)
 
-    // `k * ?a^n` for the whole of a product: a root of its coefficient and of every factor.
+    // `k * ?a^n` for the whole of a product: a root of its coefficient and of every factor. What is no product is a factor
+    // with the exponent 1, which has no root but the first.
     private root(*self, from: Source, front: Front, n: Number, out: int) -> Result[bool, Error]
         val s = self.pattern.store
-
-        if !self.is_product(from) then return Ok(false)
 
         val k = self.number(front) match
             Some(k) -> k
@@ -471,15 +470,12 @@ impl Match
             val number = if i == count - 1 then p.number else p.terms[i].coef
             var multiple = self.multiple
 
-            if settles
-                multiple = Number.Int(1)
+            if way >= count
+                multiple = quotient(number, k) match
+                    Some(m) -> m
+                    None -> continue
 
-                if way >= count
-                    if is_int(k, 0) then continue
-
-                    multiple = quotient(number, k).unwrap_or(Number.Int(0))
-
-                    if is_int(multiple, 0) || is_int(multiple, 1) then continue
+                if is_int(multiple, 1) then continue
 
             self.try_way(way)?
 

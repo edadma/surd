@@ -208,7 +208,9 @@ next_answer(m: &Match, what: string) -> Option[Answer] = m.next() match
 all_answers(m: &Match, what: string) -> Buf[Answer]
     var out: Buf[Answer] = buf()
 
-    while next_answer(m, what) is Some(a) do out.push(a)
+    while next_answer(m, what) is Some(a)
+        assert(out.len() < 1000, "a match that does not end, " + what)
+        out.push(a)
 
     assert(next_answer(m, what).is_none(), "after the last answer, " + what)
     out

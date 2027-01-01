@@ -539,8 +539,12 @@ impl Planner
                 val coef = self.fresh()
                 val body = self.fresh()
 
-                self.steps.push(ATerm(s.pile, side.front.k, s.settles, coef, body))
-                s.settles = false
+                // One with 0 in front says nothing of the multiple, and leaves it to the next.
+                val settles = s.settles && !is_int(side.front.k, 0)
+
+                self.steps.push(ATerm(s.pile, side.front.k, settles, coef, body))
+
+                if settles then s.settles = false
                 self.jobs.push(Share(s))
                 self.jobs.push(Whole(side.base, Source(coef, body), side.front, side.placed.sources))
                 return Ok(true)

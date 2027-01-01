@@ -61,11 +61,12 @@ struct Pattern
     private[surd] part: Plan
     private[surd] filling: Plan
 
-    private places: Buf[usize]
+    // Where the store holds `expr`, which everything in the plans is a part of.
+    private place: usize
 
 impl Drop for Pattern
     drop(*self)
-        for at in self.places do self.store.let_go(at)
+        self.store.let_go(self.place)
 
 impl PatternWriter
     private put(*self, w: Written) -> Part
@@ -133,15 +134,10 @@ impl PatternWriter
         val part = if in_parts(e) then plan_match(script, graph, e, root.at, used.holes, used.tests.len(), true)? else whole
         val filling = plan_filling(s, graph, e, used.holes)?
         var root_held: Buf[Expr] = buf()
-        var places: Buf[usize] = buf()
 
         root_held.push(e)
-        places.push(s.hold(root_held))
-        places.push(s.hold(whole.start))
-        places.push(s.hold(part.start))
-        places.push(s.hold(filling.start))
 
-        Ok(Pattern(s, e, used.holes, used.tests, whole, part, filling, places))
+        Ok(Pattern(s, e, used.holes, used.tests, whole, part, filling, s.hold(root_held)))
     end finish
 
     private build(*self, w: Written, values: Buf[Expr], holes: Buf[HoleInfo], symbols: Buf[Expr]) -> Result[Expr, Error] =

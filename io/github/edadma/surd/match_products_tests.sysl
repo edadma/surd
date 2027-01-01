@@ -75,6 +75,11 @@ filled_factors()
     answers(s, "f(?a)*?a*?r", "-15*x*y*f(-3*x)", ["a = -3*x; r = 5*y"])
     answers(s, "f(?a)*?a*?r", "6*z*(x + 3*y)*f(2*x + 6*y)", ["a = 2*x + 6*y; r = 3*z"])
 
+    // Before what fills it; where another part has its piece; and after a way that failed.
+    answers(s, "?a*f(?a)*?r", "15*x*y*f(3*x)", ["a = 3*x; r = 5*y"])
+    no_match(s, "?c^3*f(?b)*?b*?r", "x^3*f(x^3)*y")
+    answers(s, "f(?a)*?a*?r", "15*x*f(2)*f(3)", ["a = 3; r = 5*x*f(2)"])
+
     // A part that builds 1 has no piece to be there.
     no_match(s, "f(?a)*?a*?r", "x*y*f(1)")
     no_match(s, "f(?a)*?a", "3*f(1)")
@@ -164,6 +169,8 @@ whole_roots()
     for e in ["x^3", "x^(-2)", "2*x^2", "-4*x^2", "x^2*y", "x^(2*y)", "4", "x", "x^2 + y^2", "x^(1/2)", "4/3*x^2", "1"]
         no_match(s, "?a^2", e)
 
+    // A positive base has the power 3/2, which is still no whole exponent.
+    no_match(s, "?a^2", "b^3")
     no_match(s, "?a^3", "9*x^3")
     no_match(s, "?a^3", "x^(3/2)")
     no_match(s, "?a^(-1)", "x^3")
@@ -215,7 +222,7 @@ denominators()
     answers(s, "?a/?b", "b^(-1/2)*x", ["a = x; b = b^(1/2)"])
 
     // Neither, a symbolic exponent, and nothing to go above the line.
-    for e in ["3*x*y", "x*y^(-z)", "x^(-1)", "1/2*y^(-1)", "3/2", "x", "x + y^(-1)"]
+    for e in ["3*x*y", "x*y^(-z)", "x^(-1)", "1/2*y^(-1)", "3/2", "x", "x + y^(-1)", "x*a^3", "x*b^(5/2)"]
         no_match(s, "?a/?b", e)
 
 @test("denominator: with other parts beside it")

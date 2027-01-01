@@ -158,7 +158,7 @@ front there is no match, and neither is there with a symbol in front; `factor` f
   too: `x + ?r` in `3*x + 6*y` gives `2*y`, times 3, and in `3*x + 5*y` nothing.
 - **A fixed part says what the multiple is,** and there is only that one. Otherwise the first shaped part does: it is tried
   on every piece with no multiple, and then on every piece with the number, other than 1, that the piece has over
-  its own. The multiple may be negative or a fraction. Where all the parts are holes there is none, since a hole
+  its own. The multiple may be negative or a fraction. A part with 0 in front says nothing, and leaves it to the next. Where all the parts are holes there is none, since a hole
   takes the number itself.
 
 A rule applies at the top of an expression. Looking inside is the work of a strategy.

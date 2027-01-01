@@ -217,6 +217,22 @@ limited()
 
     for _ in 0..<5 do refused(zero.next(), "too many ways to match", "none")
 
+    // Fixed parts come first and try nothing.
+    assert(next_answer(pattern(s, "sin(?a) + 7*y + ?r").matches_within(expr(s, "sin(x) + sin(z) + 5*y"), 0), "a fixed part").is_none())
+    assert(next_answer(pattern(s, "sin(?a)*y*?r").matches_within(expr(s, "sin(x)*sin(z)*x"), 0), "a fixed part").is_none())
+
+@test("limit: each kind of choice goes on from the piece it stopped at")
+resumed_at_each_choice()
+    val s = new_store()
+
+    for (p, e) in [("3*?u + 5*?v + ?r", "x + y + z + w"), ("?r*?a^3", "x^2*y^5*z^2*w"), ("?r*f(?a)^2", "x*y*z*w"),
+                   ("?a/(?b*?c)", "x*y*z*w"), ("(?n: Integer)*?r", "x*y*z*w")]
+        val m = pattern(s, p).matches_within(expr(s, e), 1)
+
+        for _ in 0..<3 do refused(m.next(), "too many ways to match", p)
+
+        assert(next_answer(m, p).is_none())
+
 @test("limit: it goes on to the same answers, and counts afresh for each")
 limited_and_resumed()
     val s = new_store()
@@ -284,6 +300,13 @@ default_limit()
 
     refused(p.matches(e).next(), "too many ways to match", "1100 pieces")
 
+// Builds until nothing more can be, however small.
+private fill_up(s: &Store)
+    loop
+        s.symbol("x", NumberSet.Real) match
+            Ok(_) -> ()
+            Err(_) -> break
+
 @test("run: a refusal for want of memory loses nothing")
 out_of_memory()
     val s = new_store_within(1 << 20)
@@ -293,15 +316,26 @@ out_of_memory()
 
     gives_next(m, "u = 5/6*y^2; v = 3*x + sin(z)")
 
-    // Fill the heap.
-    loop
-        s.symbol("x", NumberSet.Real) match
-            Ok(_) -> ()
-            Err(_) -> break
+    fill_up(s)
 
     refused(m.next(), "out of memory", "with no room")
     refused(m.next(), "out of memory", "with no room still")
     s.collect()
+
+    // Wherever a match builds, and not "none".
+    for (p, e, answer) in [("?a^3", "x^6", "a = x^2"), ("?r*?a^3", "x^6*y", "r = y; a = x^2"), ("?a/?b", "x*y^(-3)", "a = x; b = y^3"),
+                           ("3*?a", "6*x", "a = 2*x"), ("3*?a", "6*x + 9*y", "a = 2*x + 3*y"), ("f(?a, 3*?a)", "f(x, 3*x)", "a = x"),
+                           ("f(?a) + 3*?a", "f(x*y) + 3*x*y", "a = x*y"), ("?r + 3*?u", "x + 6*y", "r = x; u = 2*y"),
+                           ("f(?a)*?a^3", "f(x)*x^3", "a = x"), ("?u/(?b*?c)", "x*y^(-3)*z^(-5)", "u = x; b = y^3; c = z^5")]
+        val made = pattern(s, p)
+        val one = made.matches(expr(s, e))
+
+        fill_up(s)
+        refused(one.next(), "out of memory", p)
+        s.collect()
+        gives_next(one, answer)
+        s.collect()
+
     gives_next(m, "u = 3*x; v = 5/6*y^2 + sin(z)")
     gives_next(m, "u = sin(z); v = 5/6*y^2 + 3*x")
     assert(next_answer(m, "the end").is_none())
@@ -429,8 +463,11 @@ shared_parts()
     val made = w.finish(p).unwrap()
     val e = doubled(s, expr(s, "3*x"), 2000)
     val m = made.matches(e)
+    val before = s.objects()
     val a = next_answer(m, "shared").unwrap()
 
+    // What was matched is compared with the other side as it is, and nothing is built to do it.
+    assert_eq(s.objects(), before)
     is(a.value("a").unwrap(), "3*x", "[3; x^1]")
     assert(same(unwrapped(made.fill(a), "shared"), e))
     assert(next_answer(m, "shared").is_none())
