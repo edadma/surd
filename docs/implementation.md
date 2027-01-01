@@ -176,7 +176,8 @@ a rule that can match in several ways is a generator, and `when` can send it bac
 | `?f(p)` | any head |
 | anything without holes | what is `same` as its value |
 
-**Operators declared `commutative` or `associative` are shared out.** The declaration is a mark on the operator *in a domain*, and the
+**Operators declared `commutative` or `associative` are shared out (decided).** The machine obeys the declaration without knowing why, and with none it
+matches exactly what is written. The declaration is a mark on the operator *in a domain*, and the
 instruction looks at it for the expression in hand:
 
 | Declared | `?a + ?b` against arguments `p, q, r` |
@@ -243,10 +244,8 @@ Each step ends in something that can be typed at a prompt, and with the three te
 1. **How is `?a^2 - ?b^2` matched in `Real`,** where `x^2 - y^2` is held as `x^2 + (-1)*y^2`? *Suggested:* a rule's pattern is put through the domain's
    own code when it is loaded, with its holes as symbols. The rule then has the same form as what it meets, whatever that is. The cost is that a domain's
    code may put a hole where its name sorts, which already caused trouble once; a domain would have to order holes last.
-2. **Do `commutative` and `associative` belong in the machine at all?** *Suggested:* yes, as marks it obeys without knowing why. Without them
-   `sin(?a)^2 + cos(?a)^2` has to be written both ways round.
-3. **Mixed sets:** is `x + n`, with `x in Real` and `n in Integer`, settled by turning `n` into a `Real` first? *Suggested:* yes, by the declared `embed`, before step 2 of a call.
-4. **Is a domain's code for `+` allowed to call `+`?** It must, to add coefficients, and it can loop. *Suggested:* allowed, with a limit on depth that names the
+2. **Mixed sets:** is `x + n`, with `x in Real` and `n in Integer`, settled by turning `n` into a `Real` first? *Suggested:* yes, by the declared `embed`, before step 2 of a call.
+3. **Is a domain's code for `+` allowed to call `+`?** It must, to add coefficients, and it can loop. *Suggested:* allowed, with a limit on depth that names the
    definitions going round.
 
 ## 12. The code set aside
