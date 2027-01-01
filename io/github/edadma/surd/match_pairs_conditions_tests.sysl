@@ -1,0 +1,147 @@
+module io.github.edadma.surd
+@tests
+
+import sysl.buf.{Buf, buf}
+
+// Conditions against every other feature: the rows of section B of `docs/matching-interactions.md`, by which the tests
+// are named.
+
+private whole_when(p: string, test: &Fn(Answer) -> bool, e: string, expected: []const string) =
+    asked(p, test, e, false, expected)
+
+private part_when(p: string, test: &Fn(Answer) -> bool, e: string, expected: []const string) =
+    asked(p, test, e, true, expected)
+
+private asked(p: string, test: &Fn(Answer) -> bool, e: string, in_part: bool, expected: []const string)
+    val s = new_store()
+
+    row_of(s, pattern_when(s, p, test), expr(s, e), in_part, expected, p + " when asked, of " + e)
+
+private whole_number(name: string) -> &Fn(Answer) -> bool = a -> known_integer(a.value(name).unwrap())
+
+private positive(name: string) -> &Fn(Answer) -> bool = a -> known_positive(a.value(name).unwrap())
+
+@test("match pairs B1 A9: a condition on the last hole, which has all that remains")
+asked_of_the_rest()
+    whole_when("?u*?v", whole_number("u"), "2*i*x", ["u = 2; v = i*x", "u = i; v = 2*x"])
+    whole_when("(?a: Integer) + ?b", positive("b"), "i + k + 3", ["a = i; b = k + 3"])
+    whole_when("(?a: Integer) + ?b", whole_number("b"), "i + j + x", [])
+
+@test("match pairs B2 B3: conditions within a pattern see all of its answer, and must all hold")
+asked_within()
+    val s = new_store()
+    var w = new_pattern(s)
+    val first = w.when(w.hole("a"), whole_number("a"))
+    val second = w.when(w.hole("b"), positive("b"))
+    val both = w.finish(w.add(w.call("f", [first]), second)).unwrap()
+
+    row_of(s, both, expr(s, "b + f(x)"), false, [], "a is no integer")
+    row_of(s, both, expr(s, "x + f(i)"), false, [], "b is not positive")
+    row_of(s, both, expr(s, "b + f(i)"), false, ["a = i; b = b"], "both hold")
+
+    var v = new_pattern(s)
+    val ahead = v.when(v.hole("a"), positive("b"))
+    val later = v.finish(v.call("g", [ahead, v.hole("b")])).unwrap()
+
+    row_of(s, later, expr(s, "g(x, b)"), false, ["a = x; b = b"], "b is found after the when")
+    row_of(s, later, expr(s, "g(b, x)"), false, [], "b is x")
+
+@test("match pairs B4: a condition that rejects the first ways of a nested match")
+asked_of_nested()
+    whole_when("f(?a*?b) + ?r", whole_number("b"), "z + f(i*j*x) + f(2*x)",
+               ["a = x; b = i*j; r = z + f(2*x)", "a = x; b = 2; r = z + f(i*j*x)"])
+    whole_when("f(?a*?b) + ?r", whole_number("b"), "z + f(x*y) + f(2*x)", ["a = x; b = 2; r = z + f(x*y)"])
+
+@test("match pairs B5 B6: a condition within a part, and under a multiple")
+asked_of_parts()
+    part_when("?a^2", positive("a"), "b^2*x^2*c^4", ["a = b; by c^4*x^2", "a = c^2; by b^2*x^2"])
+    part_when("sin(?a) + cos(?a)", whole_number("a"), "2*sin(x) + 2*cos(x) + 3*sin(i) + 3*cos(i)",
+              ["a = i; times 3; plus 2*cos(x) + 2*sin(x)"])
+    part_when("?a^2 - ?b^2", a -> !is_int(a.multiple, 1), "4*x^2 - 4*y^2", ["a = x; b = y; times 4", "a = y; b = x; times -4"])
+    part_when("f(?a)*f(?b)", a -> answer_text(a).ends_with("by f(y)"), "f(x)*f(y)*f(z)",
+              ["a = x; b = z; by f(y)", "a = z; b = x; by f(y)"])
+
+@test("match pairs B7 to B10: a condition on a denominator, a number in front, an exponent and the rest")
+asked_of_others()
+    whole_when("?a/?b", whole_number("b"), "3/2*x*y^(-1)", [])
+    whole_when("?a/?b", whole_number("b"), "3/2*x", ["a = 3*x; b = 2"])
+    whole_when("2*?a", whole_number("a"), "6*i", ["a = 3*i"])
+    whole_when("2*?a", whole_number("a"), "3*i", [])
+    whole_when("2*?a", whole_number("a"), "6*x", [])
+    whole_when("?f(?a)^?n", positive("n"), "g(x)^3", ["f is g; a = x; n = 3"])
+    whole_when("?f(?a)^?n", positive("n"), "g(x)^(-3)", [])
+    whole_when("x + ?r", whole_number("r"), "x + i", ["r = i"])
+    whole_when("x + ?r", whole_number("r"), "x + y", [])
+    whole_when("?f(?a) + ?r", a -> a.function("f").unwrap() == "h", "g(x) + h(y)", ["f is h; a = y; r = g(x)"])
+
+@test("match pairs B11: a condition is asked though what it was on has cancelled")
+asked_of_what_is_lost()
+    val s = new_store()
+    var w = new_pattern(s)
+    val when = w.call("sin", [w.when(w.hole("a"), whole_number("a"))])
+    val p = w.finish(w.add(w.subtract(when, w.call("sin", [w.hole("a")])), w.hole("a"))).unwrap()
+
+    assert_eq(text(p.expr), "?a")
+    row_of(s, p, expr(s, "i"), false, ["a = i"], "an integer")
+    row_of(s, p, expr(s, "x"), false, [], "no integer")
+
+    var v = new_pattern(s)
+    val gone = v.when(v.subtract(v.hole("a"), v.hole("a")), a -> panic("asked"))
+
+    v.finish(gone) match
+        Ok(_) -> panic("not refused")
+        Err(e) -> assert_eq(e.describe(), "the pattern does not depend on ?a")
+
+@test("match pairs B12: a condition is never asked of what does not match")
+never_asked()
+    whole_when("?u + ?v", a -> panic("asked"), "x", [])
+    whole_when("?u*?v", a -> panic("asked"), "6", [])
+    whole_when("f(?a) + ?a", a -> panic("asked"), "x + f(y)", [])
+    part_when("sin(?a)^2 + cos(?a)^2", a -> panic("asked"), "5*sin(x)^2 + 3*cos(x)^2", [])
+
+@test("match pairs B13: a way that a condition rejects is not an answer, and its ways are still counted")
+rejected_and_limited()
+    val s = new_store()
+    var times: Buf[string] = buf()
+    val p = pattern_when(s, "?u + ?v", a ->
+        times.push(answer_text(a))
+        false)
+    val e = expr(s, "x + y + z + w + 5")
+
+    p.matches_within(e, 4).next() match
+        Ok(_) -> panic("four ways are enough")
+        Err(why) -> assert_eq(why.describe(), "too many ways to match")
+
+    assert_eq(times.len(), 4)
+    assert(next_answer(p.matches_within(e, 5), "five").is_none())
+    assert_eq(times.len(), 9)
+
+    for (i, expected) in [(0, "u = w; v = x + y + z + 5"), (3, "u = z; v = w + x + y + 5"), (4, "u = w; v = x + y + z + 5"),
+                          (8, "u = 5; v = w + x + y + z")]
+        assert_eq(times[i], expected)
+
+@test("match pairs B14 B15: a condition is no part of what is filled, and may collect")
+asked_and_filled()
+    val s = new_store()
+    val e = s.keep(expr(s, "2*i*x"))
+    val p = pattern_when(s, "?u*?v", a ->
+        val holds = known_integer(a.value("u").unwrap())
+
+        s.collect()
+        expr(s, "7*a - 11*b + 13*sin(c)^5")
+        holds)
+
+    // Each answer is looked at before the condition is asked again, since asking it ends what was found.
+    for ways in [1, 1000]
+        val m = p.matches_within(e, usize(ways))
+
+        for expected in ["u = 2; v = i*x", "u = i; v = 2*x"]
+            is_answer(s, p, went_on(s, m, "a condition that collects"), e, expected, "a condition that collects")
+
+        assert(went_on(s, m, "a condition that collects").is_none())
+
+    val square = pattern_when(s, "?a^2", whole_number("a"))
+    val a = next_answer(pattern(s, "?a + 1").matches(expr(s, "x + 1")), "x").unwrap()
+
+    // `x` is no integer, and is filled in all the same.
+    is(unwrapped(square.fill(a), "filled"), "x^2", "[1; x^2]")
