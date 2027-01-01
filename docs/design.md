@@ -254,7 +254,11 @@ set Natural = { n in Integer | n >= 0 }     // carved from a set, by a test
 set Even    = { 2k | k in Integer }         // by generation
 ```
 
-`set` names one. The braces alone are an expression, so a set can be passed, returned and kept in a list. `{}` is the empty set.
+`set` names one. The braces alone are an expression, so a set can be passed, returned and kept in a list. `{}` is the empty set, and the
+empty map is `{:}` (in FunL `{}` is the empty map).
+
+With `<-` in place of `in`, the members are worked out at once and the set is a listed one, as in FunL: `{ 2k | k <- 1..5 }` is
+`{2, 4, 6, 8, 10}`. With `in`, the set is described and nothing is run.
 
 **A test always carves from a set that already exists.** `{ s | s not in s }` is therefore not a set, and Russell's paradox cannot be
 written. For the same reason there is no set of all sets: sets of sets are carved from `Subsets(A)`.
