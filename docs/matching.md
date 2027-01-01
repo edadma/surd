@@ -57,7 +57,8 @@ The parts of a sum or product pattern take pieces in this order:
    exactly as it is, and there must be at least one: a part that builds 0 in a sum, or 1 in a product, matches
    nothing. A part becomes fixed as soon as its last hole is filled, so the second part of `sin(?a) + ?a` is. In a
    product it builds what it does as a factor, so `g(?a, ?a*?b)` matches `g(2*x + 2, 6*y*(x + 1))` with `3*y`.
-2. **Shaped parts,** such as `sin(?a)^2`, in the order written. Each takes one piece.
+2. **Shaped parts,** such as `sin(?a)^2`. Each takes one piece, and those that leave the least open go first, as
+   the next section says.
 3. **Denominators,** which are parts `?b^(-1)` of a product. See "Powers".
 4. **Holes with a set,** in the order written. Each takes one piece.
 5. **Other holes,** in the order written. Each but the last takes one piece; **the last takes all that remain,**
@@ -89,6 +90,27 @@ not matter; and those filled by a denominator after it.
 | `2 * ?u * ?v` | `6*x*y` | `3`, `x*y`; then `x`, `3*y`; then `y`, `3*x` |
 | `2 * sin(?a)` | `6*sin(x)` | none: nothing takes the `3` |
 | `f(?a) * ?a * ?r` | `6*x*f(2)` | `2`, with `3*x` for `r` |
+
+## Which shaped part goes first
+
+A shaped part is in one of three groups, by what is in it, at any depth, around holes not yet filled:
+
+1. **Exact:** neither of the following, as `sin(?a)`, `f(x + ?a)` and `?b^?n`. The piece alone says what each hole is.
+2. **Divided:** somewhere a hole has a number other than 1 in front, or is to a literal power other than 1, as
+   `?a^2`, `f(-?a)` and `3*x*?a`. There is one value at most, and there may be none.
+3. **Shared:** somewhere a sum or a product has two or more parts with unfilled holes, as `2*?a*?b` and
+   `f(?a + ?b)`. There may be many values. A part that is also divided is shared.
+
+**The next shaped part is the first written of the lowest group there is.** The groups are found afresh after each
+part, since a hole it filled is no longer open; and a part whose last hole was filled is fixed, and is taken before any
+other shaped part.
+
+So `?a^2 + 2*?a*?b + ?b^2` matches `x^2 + x*y + 1/4*y^2`, with `x` and `1/2*y`, and then the other way round: both
+squares go before `2*?a*?b`, which then only has to be there. Taken in the order written, `2*?a*?b` would be matched
+with `b` unknown, and `2` does not divide `1`.
+
+**Writing shaped parts in another order is meant to change only the order of the answers.** It is not so for bare
+holes, where the last one takes all that remains: `?u + ?v` and `?v + ?u` give different answers.
 
 ## Numbers in front of a hole
 
@@ -159,7 +181,7 @@ accounted for there is no multiple.
 
 - To match with the multiple `m` is to match the pattern `m*p`. So the numbers in front of holes are multiplied
   too: `x + ?r` in `3*x + 6*y` gives `2*y`, times 3, and in `3*x + 5*y` nothing.
-- **A fixed part says what the multiple is,** and there is only that one. Otherwise the first shaped part does: it is tried
+- **A fixed part says what the multiple is,** and there is only that one. Otherwise the first shaped part to be matched does: it is tried
   on every piece with no multiple, and then on every piece with the number, other than 1, that the piece has over
   its own. The multiple may be negative or a fraction. A part with 0 in front says nothing, and leaves it to the next, which is a fixed one if that
   filled its holes: `f(?a) - f(?a) + ?a + ?r` in `0*f(2*x) + 6*x + 3*y` gives `2*x` and `y`, times 3. Where all the parts
