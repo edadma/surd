@@ -31,7 +31,7 @@ private[surd] enum Written
     Raised(base: int, exp: int)
     Applied(name: string, args: Buf[int])
     AnyApplied(name: string, arg: int)
-    Only(part: int, test: &Fn(Answer) -> bool)
+    Only(part: int, test: &Fn(@keeps Answer) -> bool)
 
 struct PatternWriter
     private store: &Store
@@ -54,7 +54,7 @@ struct Pattern
 
     // In the order they were written.
     private[surd] holes: Buf[HoleInfo]
-    private[surd] tests: Buf[&Fn(Answer) -> bool]
+    private[surd] tests: Buf[&Fn(@keeps Answer) -> bool]
 
     // How to match the whole of an expression, how to match a part of a sum or product, and how to fill it.
     private[surd] whole: Plan
@@ -109,7 +109,7 @@ impl PatternWriter
 
     // `part when test`. The test is asked once everything is matched, and answers whether the condition is known to
     // hold. It may build, and it may collect.
-    when(*self, part: Part, test: &Fn(Answer) -> bool) -> Part = self.put(Only(part.at, test))
+    when(*self, part: Part, test: &Fn(@keeps Answer) -> bool) -> Part = self.put(Only(part.at, test))
 
     // The pattern a part is, or why there is none. Nothing that the part does not use counts.
     finish(*self, root: Part) -> Result[&Pattern, Error]
@@ -176,7 +176,7 @@ private[surd] hole_index(holes: Buf[HoleInfo], name: string) -> Option[usize]
 private struct Used
     parts: Set[int]
     holes: Buf[HoleInfo]
-    tests: Buf[&Fn(Answer) -> bool]
+    tests: Buf[&Fn(@keeps Answer) -> bool]
 
 private look_over(parts: Buf[Written], root: int) -> Result[Used, Error]
     var used = Used(set(), buf(), buf())
@@ -185,7 +185,15 @@ private look_over(parts: Buf[Written], root: int) -> Result[Used, Error]
 
     work.push(root)
 
+    // A part with a condition comes back as `-1 - at` once all that is in it is done: the condition is written after it.
     while work.pop() is Some(at)
+        if at < 0
+            parts[usize(-1 - at)] match
+                Only(_, test) -> used.tests.push(test)
+                _ -> ()
+
+            continue
+
         if !used.parts.add(at) then continue
 
         parts[usize(at)] match
@@ -202,7 +210,7 @@ private look_over(parts: Buf[Written], root: int) -> Result[Used, Error]
             AnyApplied(name, _) ->
                 note_hole(&used, &index, name, true)?
             Applied(name, _) -> if name.len > 0 && name[0] == u8('?') then return Err(HoleGiven(name[1..]))
-            Only(_, test) -> used.tests.push(test)
+            Only(_, _) -> work.push(-1 - at)
             _ -> ()
 
         val inside = written_parts(parts[usize(at)])

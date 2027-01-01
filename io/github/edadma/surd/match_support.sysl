@@ -145,7 +145,7 @@ pattern(s: &Store, text: string) -> &Pattern = pattern_or_error(s, text) match
     Err(e) -> panic(text + " is refused: " + e.describe())
 
 // The pattern a text says, under a test.
-pattern_when(s: &Store, text: string, test: &Fn(Answer) -> bool) -> &Pattern
+pattern_when(s: &Store, text: string, test: &Fn(@keeps Answer) -> bool) -> &Pattern
     var w = new_pattern(s)
     val root = written(s, &w, text)
 

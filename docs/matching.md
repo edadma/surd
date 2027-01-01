@@ -33,7 +33,7 @@ run for ever or give answers by the thousand. Each is listed under "What is left
    is never a fault. What is known to be in `Real` is what is known to be defined.
 5. A set given at one use of a hole holds at every use, and a hole given two sets must be in both.
 6. **A condition is asked once the whole pattern has matched,** wherever in it the `when` is, and several are asked
-   in the order written. It is given the answer, and says whether it is known to hold. If not, the next way is tried.
+   in the order written, so that one on a whole is asked after those on its parts. It is given the answer, and says whether it is known to hold. If not, the next way is tried.
 7. An expression in a pattern may not have a symbol or a function whose name begins with `?`, since it could not be
    told from a hole: *only a hole may be called ?a*.
 8. **A part of a pattern whose holes are all filled stands for the expression it then builds,** and matches exactly
