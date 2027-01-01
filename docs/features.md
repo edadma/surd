@@ -307,6 +307,20 @@ that the expression and the pattern are unchanged. So each is a negative test of
 pair of features, and each test is named by the first column of its row. Beside most cases is the nearest one in
 which one of the two rules must not apply.
 
+The features of the matcher are laid against each other, and against the rules that build expressions, in
+[`matching-interactions.md`](matching-interactions.md), which also has more rows for equal factors. Each test is named by
+its rows:
+
+| Rows | Tests | Negative |
+|---|---|---|
+| A: holes, sets, calls, function holes, repeats | `match_pairs_holes_tests.sysl` | the same: `none_whole`, `none_part`, and two refusals |
+| B: conditions | `match_pairs_conditions_tests.sysl` | the same: one that does not hold, and one that must not be asked |
+| C: patterns and answers built by each rule | `match_pairs_building_tests.sysl` | the same, and what loses a hole |
+| D: parts of sums and products | `match_pairs_parts_tests.sysl` | the same |
+| E, T: replacing, resuming, three rules at once | `match_pairs_triples_tests.sysl` | the same, and names like holes |
+| generated, beside a filling | `match_pairs_generated_tests.sysl` | no answer twice, and none but those that build back |
+| Q: equal factors | `pairs_equal_more_tests.sysl` | the same: those that stay apart, and `differ` |
+
 ## The store
 
 `store_tests.sysl`

@@ -386,6 +386,10 @@ feature. The tests are those of `pairs_equal_tests.sysl`, named `equal factors:`
 | F | `f(x)^y*f(x)^y*f(x)`; `f(y^z*y^z)*f((y^z)^2)`; `f(x)^y*f(z)^y` | `f(x)*(f(x)^y)^2`; `f((y^z)^2)^2`; stays |
 | Y | each of the eight sets | tested by `pair Y: S3 P3 P4 U` |
 
+More cases, worked out apart from these, are the rows Q1 to Q24 of
+[`matching-interactions.md`](matching-interactions.md): cancelling beside a power of `y^z` with another exponent, known
+integer exponents of `y^z`, its power to 0, and bases known to be nonzero.
+
 ## Generated
 
 | Property | How |

@@ -8,7 +8,13 @@ two documents. Each pair has a case here or a reason it cannot interact; the ind
 over and `times` for the multiple, where there are any. Answers are parted by `|` and are complete and in order.
 
 Symbols: `x y z w` are `Real`, `p q` `Positive`, `m` `Negative`, `t` `NonZero`, `i j` `Integer`, `k`
-`PositiveInteger`.
+`PositiveInteger`. The tests write `b c` for `p q`, `d` for `m` and `a` for `t`.
+
+The tests are named `match pairs` and the rows they have, and many add the nearest case that must not match. Rows A are
+in `match_pairs_holes_tests.sysl`, B in `match_pairs_conditions_tests.sysl`, C in `match_pairs_building_tests.sysl`, D
+in `match_pairs_parts_tests.sysl`, E and T in `match_pairs_triples_tests.sysl`, and Q in `pairs_equal_more_tests.sysl`,
+named `equal factors`. `match_pairs_support.sysl` has what E1 to E3 ask of every row, and
+`match_pairs_generated_tests.sysl` the generated cases.
 
 ## The features
 
@@ -111,7 +117,7 @@ Symbols: `x y z w` are `Real`, `p q` `Positive`, `m` `Negative`, `t` `NonZero`, 
 | B8 | 7-14 | W | `2*?a when a is Integer` | `6*i`; `3*i`; `6*x` | `a = 3*i`; none; none |
 | B9 | 7-15 5-7 | W | `?f(?a)^?n when n is Positive` | `g(x)^3`; `g(x)^(-3)` | `f = g, a = x, n = 3`; none |
 | B10 | 7-10 3-7 | W | `x + ?r when r is Integer` | `x + i`; `x + y` | `r = i`; none |
-| B11 | 7-8 | W | `f(?a when a is Integer) - f(?a) + ?a` | `i`; `x` | `a = i`; none: the condition is still asked |
+| B11 | 7-8 | W | `sin(?a when a is Integer) - sin(?a) + ?a` | `i`; `x` | `a = i`; none: the condition is still asked |
 | | | | `?a - ?a when a is Integer` | | refused: *the pattern does not depend on ?a* |
 | B12 | 7-9 7-21 | W | `?u + ?v when v is 0` | `x` | none, and the condition is never asked |
 | B13 | 7-20 | W | `?u + ?v`, nothing accepted | many terms, a small limit | refused, not "no": a rejected way is not an answer |
@@ -256,6 +262,32 @@ and compared in every row.
 | | W | | `4*x^2 + 11*x*y + 9*y^2`; `4*x^2 - 12*x*y + 9*y^2` | none; none |
 | T9 | P | `x + ?a^2 + ?r` | `3*x + 12*y^2 + 6*z` | `a = 2*y, r = 2*z, times 3` |
 | T10 | P | `?b^?n * ?n` | `6*x^3*y^2` | `b = x, n = 3, rest 2*y^2` \| `b = y, n = 2, rest 3*x^3` |
+| T11 | P | `1/(?a*?c) - 1/(?a*?c) + sin(?b) + cos(?b)` | `0*x^(-1)*y^(-1) + 3*sin(z) + 3*cos(z) + sin(w) + cos(w)` | `a = x, c = y` with `b = w, rest 3*cos(z) + 3*sin(z)` \| `b = z, rest cos(w) + sin(w), times 3`; then the same with `a = y, c = x` |
+| T12 | P | `f(?a) - f(?a) + ?a + sin(?b)` | `0*f(2*x) + 6*x + 3*sin(y) + sin(z)`; `0*f(5) + 15 + 3*sin(y) + sin(z)`; `0*f(x + y) + 3*x + 3*y + 3*sin(y) + sin(z)`; `0*f(x + y) + 3*x + 2*y + 3*sin(y)` | `a = 2*x`; `a = 5`; `a = x + y`, each with `b = y, rest sin(z), times 3`; none |
+| T13 | P | `f(?a + ?c) - f(?a + ?c) + ?a + sin(?b)` | `0*f(x + 2*y) + 3*x + 4*y + 2*sin(w) + 3*sin(z)` | `a = x, c = 2*y, b = z, rest 4*y + 2*sin(w), times 3` \| `a = 2*y, c = x, b = w, rest 3*x + 3*sin(z), times 2` |
+| T14 | W | `f(?n) * 2^?n * ?r` | `24*x*f(3)`; `4*x*f(y + 5/2)*2^(y + 1/2)`; `12*x*f(3)` | `n = 3, r = 3*x`; `n = y + 5/2, r = x`; none |
+| T15 | W | `f(?b) * ?r / ?b` | `3*y*f(2*x + 2)*(x + 1)^(-1)` | `b = 2*x + 2, r = 6*y` |
+| T16 | W | `-?a`; `2*?a` | `0*x^(-1) - 3`; `0*x^(-1) + 3` | `a = 0*x^(-1) + 3`; none |
+| T17 | W | `g(?a, ?a * ?b)` | `g(2*x + 2, 6*y*(x + 1))`; `g(2*x + 2, 3*y*(x + 1))` | `a = 2*x + 2, b = 3*y`; none |
+
+In T11 to T13 a part with 0 in front is matched before the multiple is known: the multiple has to be found afresh for each
+of its ways, and from a filled part whatever its value is.
+
+## Generated
+
+Each pattern is written together with an expression that it has to match, so that what is expected comes from neither
+matcher. They are in `match_pairs_generated_tests.sysl`, and `equal factors: many of a few` is in
+`pairs_equal_more_tests.sysl`.
+
+| Property | How |
+|---|---|
+| the Principle, whole and part | every answer, filled, times its multiple, with what is left over, by the store's own operations |
+| a filling that the spec allows is found | nested sums, products, powers, calls, denominators, repeats, parts with 0 in front; once and no more |
+| no answer twice | every answer against every other |
+| one at a time, with collections, or side by side | every case is matched again a way at a time, collecting, and beside a second match |
+| names of holes | changed to others that are in no such order: the same answers, in the same order |
+| names of symbols and functions | changed to others in the same order: the same answers, with those names |
+| equal factors | four to eleven powers of three bases, counted by hand, in eight other orders and groupings |
 
 ## Which cannot interact
 
@@ -312,7 +344,7 @@ Each line lists the pairs of a feature with itself and those after it. `—` is 
 | Q1 | Known | `(y^z)^2` is known defined, real, nonnegative, nonzero, an integer | none of these; `p^z*p^z` is known positive |
 | Q2 | Sums 1, 2 | `y^z*y^z`, `2*(y^z)^2 + 3`, added | `3*(y^z)^2 + 3` |
 | Q3 | Sums 3 | `y^z*y^z`, `-(y^z)^2` added | `0*y^z` |
-| | | the same with `y^z`; with `(y^z)^(-1)` | `y^z`; `(y^z)^(-1) + 0*y^z` |
+| | | the same with `y^z`; with `(y^z)^(-1)` | `y^z`; `0*y^z + (y^z)^(-1)`: a symbol's power is before "the rest" |
 | Q4 | Sums 4, 5 | `y^z*y^z`, `y^z`, `-y^z`, `0` added | `(y^z)^2` |
 | Q5 | Products 1 | `3*x*y^z` by `5*x*y^z` | `15*x^2*(y^z)^2`, as factors |
 | Q6 | Products 2 | `3`, `y^z*y^z + 1` multiplied | `3*(y^z)^2 + 3` |
