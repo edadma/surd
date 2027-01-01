@@ -213,8 +213,8 @@ the questions it does not name.
 
 The rules are in [`matching.md`](matching.md). `match_patterns_tests.sysl` has the tests named "pattern",
 `match_sums_tests.sysl` those named "matching" and "number", `match_products_tests.sysl` "product", "power",
-"denominator" and "taking out", `match_parts_tests.sysl` "part", "multiple" and "replace", and `match_run_tests.sysl`
-"run", "limit", "fill" and "size".
+"denominator" and "taking out", `match_parts_tests.sysl` "part", "multiple" and "replace", `match_run_tests.sysl`
+"run", "limit", "fill" and "size", and `match_order_tests.sysl` "order".
 
 Every test that uses `answers` or `part_answers` compares every answer in order, each hole's value by its text and its
 structure, and then that there are no more; that the pattern filled with each answer gives back what was matched; and
@@ -252,6 +252,17 @@ that the expression and the pattern are unchanged. So each is a negative test of
 | fixed parts of a sum | matching: fixed parts of a sum | the same: another coefficient, sign or constant, and nothing left |
 | filled parts of a sum | matching: a part of a sum filled | the same: one piece missing, 0, numbers not added |
 | shaped parts of a sum | matching: shaped parts of a sum | the same: one over, another function or coefficient |
+| an exact part goes before a divided one; each way to be exact | order: an exact part | the same: each with another value in the exact part |
+| each way a part is divided, at any depth | order: each way a part is divided (two tests) | the same: each with another value in the other part |
+| each way a part is shared, at any depth, and one that is divided too | order: each way a part is shared; divided and shared; a hole in two parts | the same |
+| the groups found afresh after a hole is filled | order: the groups are found afresh | the same: another value in the part that fills the hole |
+| a filled part goes before other shaped parts | order: a part that is filled | the same: not there, and one way fewer is refused |
+| the order written within a group | order: within a group | the same: no other order of the answers |
+| the groups in a product, and inside a part | order: the shaped parts of a product; inside a part | the same: each with another value |
+| the multiple, said by the first shaped part matched | order: the multiple is said by | the same: another multiple |
+| a square of a sum in any order | order: a square of a sum; the spec's example (ignored: the spec does not agree with itself) | the same: two that are no squares |
+| the same answers in every order of shaped parts | generated: patterns whose parts all have a shape | the same: the answers are compared whole |
+| a pattern of very many shaped parts | order: a pattern of 10000 parts | the same: neither expression matches |
 | holes of a sum with a set | matching: holes of a sum with a set | the same: one over, and none in the set |
 | `k * ?a` | number: what a number in front | the same: sign, fraction, 0 |
 | `k * ?a` against a sum | number: of a sum every coefficient | the same: each coefficient in turn, and the constant |

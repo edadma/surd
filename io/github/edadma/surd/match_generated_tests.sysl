@@ -157,6 +157,236 @@ private compares(s: &Store, p: &Sketch, e: Expr, limits: Limits) -> usize
     gives_answers(s, made, made.matches_part(e), e, part.view(), t + " within " + text(e))
     whole.len() + part.len()
 
+private open_hole(m: *Maker) -> &Sketch = Open(["a", "b", "c"][m.below(3)])
+
+private one_call(name: string, arg: &Sketch) -> &Sketch
+    var args: Buf[&Sketch] = buf()
+
+    args.push(arg)
+    Called(name, args)
+
+private power_of(number: Number, base: &Sketch, exp: string) -> &Sketch
+    var bases: Buf[&Sketch] = buf()
+    var exps: Buf[&Sketch] = buf()
+
+    bases.push(base)
+    exps.push(Exact(exp))
+    Joined(number, bases, exps)
+
+private two_factors(a: &Sketch, b: &Sketch, number: Number) -> &Sketch
+    var bases: Buf[&Sketch] = buf()
+    var exps: Buf[&Sketch] = buf()
+
+    bases.push(a)
+    bases.push(b)
+    exps.push(Exact("1"))
+    exps.push(Exact("1"))
+    Joined(number, bases, exps)
+
+private two_terms(a: &Sketch, b: &Sketch) -> &Sketch
+    var numbers: Buf[Number] = buf()
+    var parts: Buf[&Sketch] = buf()
+
+    numbers.push(Number.Int(1))
+    numbers.push(Number.Int(1))
+    parts.push(a)
+    parts.push(b)
+    Several(numbers, parts, Number.Int(0))
+
+// A part with a shape, whether of a sum or as the base of a factor.
+private shaped_sketch(m: *Maker) -> &Sketch = m.below(10) match
+    0 | 1 -> one_call("f", open_hole(m))
+    2 -> one_call("f", power_of(number_from(m), open_hole(m), ["1", "2"][m.below(2)]))
+    3 -> one_call("f", two_terms(open_hole(m), open_hole(m)))
+    4 -> one_call("f", two_terms(Exact("x"), open_hole(m)))
+    5 -> one_call("g", one_call("f", open_hole(m)))
+    6 -> AnyCalled("g", open_hole(m))
+    7 ->
+        var args: Buf[&Sketch] = buf()
+
+        args.push(open_hole(m))
+        args.push(open_hole(m))
+        Called("h", args)
+    8 -> one_call("sin", two_factors(Exact("x"), open_hole(m), Number.Int(1)))
+    _ -> one_call("sin", two_factors(open_hole(m), open_hole(m), number_from(m)))
+
+// A sum or a product of two or three parts, none of which is a bare hole or the reciprocal of one.
+private all_shaped(m: *Maker) -> &Sketch
+    val count = 2 + m.below(2)
+
+    if m.below(3) == 0
+        var bases: Buf[&Sketch] = buf()
+        var exps: Buf[&Sketch] = buf()
+
+        for _ in 0..<count
+            if m.below(3) == 0
+                bases.push(open_hole(m))
+                exps.push(Exact(["2", "3", "-2"][m.below(3)]))
+            else
+                bases.push(shaped_sketch(m))
+                exps.push(Exact(["1", "1", "2", "-1"][m.below(4)]))
+
+        return Joined(Number.Int(1), bases, exps)
+
+    var numbers: Buf[Number] = buf()
+    var parts: Buf[&Sketch] = buf()
+
+    for _ in 0..<count
+        numbers.push(number_from(m))
+        parts.push(m.below(6) match
+            0 | 1 -> power_of(Number.Int(1), open_hole(m), ["2", "2", "3", "-1"][m.below(4)])
+            2 -> two_factors(open_hole(m), open_hole(m), Number.Int(1))
+            3 -> two_factors(Exact(["x", "y"][m.below(2)]), open_hole(m), Number.Int(1))
+            _ -> shaped_sketch(m))
+
+    Several(numbers, parts, Number.Int(0))
+end all_shaped
+
+private orders_of(n: usize) -> Buf[Buf[usize]]
+    var out: Buf[Buf[usize]] = buf()
+
+    for a in 0..<n
+        for b in 0..<n
+            for c in 0..<(if n == 3 then 3usize else 1)
+                if a == b || n == 3 && (a == c || b == c) then continue
+
+                var one: Buf[usize] = buf()
+
+                one.push(a)
+                one.push(b)
+
+                if n == 3 then one.push(c)
+
+                out.push(one)
+
+    out
+
+private in_order(p: &Sketch, order: Buf[usize]) -> &Sketch = *p match
+    Several(numbers, parts, constant) ->
+        var some: Buf[Number] = buf()
+        var others: Buf[&Sketch] = buf()
+
+        for i in order
+            some.push(numbers[i])
+            others.push(parts[i])
+
+        Several(some, others, constant)
+    Joined(number, bases, exps) ->
+        var some: Buf[&Sketch] = buf()
+        var others: Buf[&Sketch] = buf()
+
+        for i in order
+            some.push(bases[i])
+            others.push(exps[i])
+
+        Joined(number, some, others)
+    _ -> p
+
+// The answers, each with its holes by name, from the least text to the greatest.
+private answer_set(m: &Match, what: string) -> string
+    var all: Buf[string] = buf()
+
+    for a in all_answers(m, what)
+        var pieces: Buf[string] = buf()
+
+        for piece in answer_text(a).split("; ") do pieces.push(piece)
+
+        var one = ""
+
+        for piece in in_text_order(pieces) do one = one + piece + "; "
+
+        all.push(one)
+
+    var out = ""
+
+    for a in in_text_order(all) do out = out + a + "\n"
+
+    out
+
+private same_texts(a: Buf[string], b: Buf[string], multiples: bool) -> bool
+    var x = ""
+    var y = ""
+
+    for t in a
+        if multiples || !t.starts_with("first") then x = x + t + ";"
+
+    for t in b
+        if multiples || !t.starts_with("first") then y = y + t + ";"
+
+    x == y
+
+// Whether the parts of `p` go by the same turns in all of these orders, for the whole of an expression and for a part.
+private same_turns(p: &Sketch, orders: Buf[Buf[usize]], limits: Limits) -> (bool, bool)
+    var names: Buf[string] = buf()
+    var whole = true
+    var part = true
+
+    sketch_holes(p, &names)
+
+    val first = turns_taken(p, orders[0], names, limits)
+
+    for o in orders
+        val turns = turns_taken(p, o, names, limits)
+
+        whole = whole && same_texts(first, turns, false)
+        part = part && same_texts(first, turns, true)
+
+    (whole, whole && part)
+
+// **Only patterns whose parts go by the same turns in every order are compared**, which `turns_taken` says: the same parts
+// are matched with the same holes to fill. Any other part is only there once its holes are filled, and such a part may be
+// there though matching it does not find it: `g(2*?a)` does not match `g(x)`, and is there with `1/2*x` for `a`. So where it
+// depends on the order which of two parts is matched and which has only to be there, the answers may too. A part that is
+// only calls, as `f(?a)`, matches whatever it can build, so it does not count. Within a part of a sum, the part that says
+// the multiple must be the same one too, or only calls, since `3*x*?a` says 4 of `12*x*y`, and never 2.
+@test("generated: patterns whose parts all have a shape give the same answers in every order of their parts")
+generated_in_every_order()
+    var m = maker(0x0c0ffee0dd5eed77)
+    var s = new_store()
+    var compared = 0
+    var matched = 0
+    val limits = Limits(buf(), buf())
+
+    for cases in 1..6000
+        val p = all_shaped(&m)
+
+        if cases % 100 == 0 then s = new_store()
+        if !stands(s, p) then continue
+
+        val orders = orders_of(*p match
+            Several(_, parts, _) -> parts.len()
+            Joined(_, bases, _) -> bases.len()
+            _ -> 0)
+        val (whole, part) = same_turns(p, orders, limits)
+
+        if !whole then continue
+
+        for _ in 0..<3
+            subject(s, p, &m) match
+                Some(e) ->
+                    val first = sketch_text(p, limits)
+                    val made = pattern(s, first)
+                    val all = answer_set(made.matches(e), first)
+                    val within = if part then answer_set(made.matches_part(e), first) else ""
+
+                    compared += 1
+
+                    if all != "" || within != "" then matched += 1
+
+                    for i in 1..<orders.len()
+                        val t = sketch_text(in_order(p, orders[i]), limits)
+                        val other = pattern(s, t)
+
+                        assert_eq(answer_set(other.matches(e), t), all, t + " and " + first + " against " + text(e))
+
+                        if part then assert_eq(answer_set(other.matches_part(e), t), within, t + " and " + first + " within " + text(e))
+                None -> ()
+
+    // Fewer than these, and too few patterns go by the same turns, or the expressions no longer meet them.
+    assert(compared > 10000, s"only $compared were compared")
+    assert(matched > 5000, s"only $matched of the expressions matched")
+end generated_in_every_order
+
 @test("generated: the plain matcher gives the same answers in the same order, and each gives back what was matched")
 generated_against_oracle()
     var m = maker(0x5eed1234abcd9876)
