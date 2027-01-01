@@ -9,7 +9,8 @@ Surd, which anyone can read, replace or extend.
 
 A surd is a root left in exact form: `√2`, not `1.414`. Surd treats every expression that way.
 
-Status: design. There is nothing to run yet.
+Status: design, parked since January 2027. There is nothing to run yet. Where it stopped, and what is undecided, is in
+[section 13 of the implementation design](docs/implementation.md#13-where-this-stands).
 
 - [`docs/design.md`](docs/design.md): the starting design
 - [`docs/implementation.md`](docs/implementation.md): how it is to be built

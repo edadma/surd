@@ -252,3 +252,24 @@ Each step ends in something that can be typed at a prompt, and with the three te
 
 The tag `commuting-core` holds expressions and matching for commuting numbers, in sysl, with its rules and tests. It is not built on. It remains
 useful for its test cases, which say what `Real`'s library should do, and for how it matched deep patterns without recursion.
+
+## 13. Where this stands
+
+Parked in January 2027, before any of the code described here was written.
+
+**To settle first:**
+
+- the three questions in section 11, none of whose suggestions has been agreed. Only step 5 depends on the first.
+- whether this document as a whole is agreed. Parts marked decided are; the rest is proposed.
+- the smaller questions in [`design.md`](design.md), section 17: branches of `sqrt` and `log`, symbolic sizes, checking before running, and maps
+  that change the operation.
+
+**Then step 1 of section 10:** FunL's core cut down to what Surd needs, with Surd's syntax and a prompt.
+
+**The assumptions most in doubt,** none of them measured:
+
+| Assumption | Found out in |
+|---|---|
+| standard forms written in Surd are fast enough | step 4 |
+| putting a rule's pattern through the domain's code gives a form that matches | step 5 |
+| relations make `integral` and a prover easier to write than functions would | step 6 |
