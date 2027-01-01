@@ -236,6 +236,7 @@ must not apply.
 | sums: of nothing, coefficients, terms of 0 | `sum` | edge sums |
 | products: of nothing, exponents, 0 times, the number of a sum | `product` | edge products |
 | powers of 0, 1 and -1, next to whole exponents, too large | `power` | edge powers |
+| the greatest size of a number, by each operation | `limit` | edge limit |
 | what is known, one step to each side | `facts` | edge facts |
 | the order, and that it is total | `order` | edge order |
 | brackets, signs and names | `print` | edge printing |

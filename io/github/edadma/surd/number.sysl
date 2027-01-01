@@ -3,17 +3,25 @@ module io.github.edadma.surd
 import sh.sysl.dal
 import sh.sysl.dal.{Number, Policy}
 import sysl.math.bigint as big
+import sysl.math.bigint.BigInt
 
 // Exact numbers: `dal`'s tower without its floats. A number that has been through these is in its one
-// smallest kind, so two equal numbers are identical.
+// smallest kind, so two equal numbers are identical, and is below 2^(2^26 + 1) in its numerator and denominator.
 
 private val tower: Policy = dal.funl()
 
-private[surd] add_numbers(a: Number, b: Number) -> Result[Number, Error] = Ok(tower.add(a, b)?)
+// The greatest whole part a number's base 2 logarithm may have: the limit `dal` keeps for powers.
+private const MOST_BITS: usize = 1 << 26
 
-private[surd] multiply_numbers(a: Number, b: Number) -> Result[Number, Error] = Ok(tower.mul(a, b)?)
+private[surd] add_numbers(a: Number, b: Number) -> Result[Number, Error] = within_size(tower.add(a, b)?)
 
-private[surd] raise_number(a: Number, n: Number) -> Result[Number, Error] = Ok(tower.pow(a, n)?)
+// A product of two integers that is bound to be too large is refused without being worked out.
+private[surd] multiply_numbers(a: Number, b: Number) -> Result[Number, Error] = (a, b) match
+    (Number.Big(p), Number.Big(q)) ->
+        if size_of(p) + size_of(q) > MOST_BITS then Err(Error.TooLarge) else within_size(tower.mul(a, b)?)
+    _ -> within_size(tower.mul(a, b)?)
+
+private[surd] raise_number(a: Number, n: Number) -> Result[Number, Error] = within_size(tower.pow(a, n)?)
 
 // The greatest integer not above `a`.
 private[surd] floor_number(a: Number) -> Result[Number, Error] = Ok(tower.floor_div(a, Number.Int(1))?)
@@ -21,9 +29,28 @@ private[surd] floor_number(a: Number) -> Result[Number, Error] = Ok(tower.floor_
 // A number a caller built, in its smallest kind. A float is refused.
 private[surd] exact_number(n: Number) -> Result[Number, Error] = n match
     Number.Int(_) -> Ok(n)
-    Number.Big(b) -> Ok(tower.of_big(b)?)
-    Number.Rat(q) -> Ok(tower.of_rational(q)?)
+    Number.Big(b) -> within_size(tower.of_big(b)?)
+    Number.Rat(q) -> within_size(tower.of_rational(q)?)
     Number.Real(_) -> Err(Error.NotExact)
+
+// `n`, or the refusal if it is too large.
+private within_size(n: Number) -> Result[Number, Error]
+    val size = n match
+        Number.Big(b) -> size_of(b)
+        Number.Rat(q) ->
+            val above = size_of(q.numerator())
+            val below = size_of(q.denominator())
+
+            if above > below then above else below
+        _ -> 0usize
+
+    if size > MOST_BITS then Err(Error.TooLarge) else Ok(n)
+
+// The whole part of the base 2 logarithm of a number's size.
+private size_of(b: BigInt) -> usize
+    val bits = big.bit_length(b)
+
+    if bits == 0 then 0 else bits - 1
 
 private[surd] compare_numbers(a: Number, b: Number) -> int = dal.compare(a, b).expect("exact numbers compare")
 

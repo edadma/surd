@@ -276,3 +276,12 @@ Each row gives everything known of the expression among *integer, positive, nega
 | G6 | collecting at every allocation | the same results | generated cases with a collection (`store_tests.sysl`) |
 | G7 | releasing to the height there is, and to one above it | nothing changes | edge store: releasing to a height |
 | G8 | two stores, one emptied | the other is unchanged; the same expression in both is the same | edge store: two stores |
+
+## The greatest size of a number
+
+| | Case | Expected | Test |
+|---|---|---|---|
+| H1 | a product of integers that is 2^(2^26), and the next power of 2 | the first is let through; the second is *result too large*, and what was there is unchanged | edge limit: a product |
+| H2 | 2^(2^26) plus 3, and plus itself; the same below 0 | the same | edge limit: a sum |
+| H3 | the limit below the line of a fraction; the two limits multiplied | the same; 1 | edge limit: a fraction |
+| H4 | coefficients and exponents of a symbol past the limit | the same; factors that do not combine are let through | edge limit: a coefficient |

@@ -1,0 +1,63 @@
+module io.github.edadma.surd
+@tests
+
+// The greatest size a number may have, reached by each operation: the last number that is let through, and
+// the first that is not. They are powers of 2, and are compared by `same`, since printing one takes longer
+// than all the rest.
+
+private two_to(s: &Store, n: long) -> Expr =
+    unwrapped(s.power(Int(2), Int(n)), s"2^$n")
+
+private too_large(r: Result[Expr, Error]) = r match
+    Ok(_) -> panic("let through")
+    Err(why) -> assert_eq(why.describe(), "result too large")
+
+@test("edge limit: a product of integers")
+limits_products()
+    val s = new_store()
+    val top = two_to(s, 67108864)
+    val half = two_to(s, 67108801)
+
+    assert(same(unwrapped(s.multiply(half, two_to(s, 63)), "the last"), top))
+    too_large(s.multiply(half, two_to(s, 64)))
+    too_large(s.multiply(top, Int(2)))
+    too_large(s.multiply(top, Int(-2)))
+    too_large(s.multiply(top, top))
+    assert(same(top, two_to(s, 67108864)))
+    gives(s, "3*x + 5*x", "8*x", "[8; x^1]")
+
+@test("edge limit: a sum")
+limits_sums()
+    val s = new_store()
+    val top = two_to(s, 67108864)
+
+    assert(!same(unwrapped(s.add(top, Int(3)), "a little more"), top))
+    assert(same(unwrapped(s.subtract(unwrapped(s.add(top, Int(3)), "up"), Int(3)), "down"), top))
+    too_large(s.add(top, top))
+    too_large(s.subtract(unwrapped(s.negate(top), "the negative"), top))
+
+@test("edge limit: a fraction, above the line and below")
+limits_fractions()
+    val s = new_store()
+    val top = two_to(s, 67108864)
+    val least = two_to(s, -67108864)
+
+    assert(same(unwrapped(s.multiply(top, least), "one"), Int(1)))
+    too_large(s.divide(least, Int(2)))
+    too_large(s.divide(top, unwrapped(s.divide(Int(1), Int(2)), "a half")))
+
+@test("edge limit: a coefficient and an exponent")
+limits_inside()
+    val s = new_store()
+    val top = two_to(s, 67108864)
+    val x = sym(s, "x")
+    val most = unwrapped(s.multiply(top, x), "the last coefficient")
+
+    too_large(s.add(most, most))
+    too_large(s.multiply(most, Int(2)))
+
+    val raised = unwrapped(s.power(x, top), "the last exponent")
+
+    too_large(s.multiply(raised, raised))
+    too_large(s.power(raised, Int(2)))
+    assert(same(unwrapped(s.multiply(raised, sym(s, "y")), "another base"), unwrapped(s.multiply(sym(s, "y"), raised), "the other way")))

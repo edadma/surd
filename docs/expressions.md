@@ -107,8 +107,9 @@ What is 0 wherever it is defined still says where that is, by the parts of it th
    `(x^(-1))^(-1)` is undefined at 0 and `x` is not, and `(x^(-1))^0` is not `1`. This goes before rule 3: with
    `b` positive, `(b^x)^(y + 3/2)` is `b^(1/2*x*(2*y + 3))`, with nothing split off.
 5. A product to a literal integer power is distributed: `(2*x*y)^3` is `8*x^3*y^3`. A sum is not.
-6. A power of a number that would take more than about 2^26 bits is refused, never a crash: *result too large*.
-   An exponent of anything but a number may be of any size.
+6. No number may reach 2^(2^26 + 1), above or below the line of a fraction. One that would, however it comes
+   about, is refused, never a crash: *result too large*. An exponent of anything but a number is not worked out,
+   so it may be any number there is.
 
 ## Order
 
