@@ -246,7 +246,8 @@ root_of_digits()
 high_root()
     val s = new_store()
 
-    for (root, n) in [("12345", "10000"), ("3", "100000"), ("65537", "3000"), ("1180591620717411303423", "1001")]
+    // Newton's method from a power of 2 would take some twenty thousand steps to the first, each of a number of 950000 bits.
+    for (root, n) in [("12345", "70000"), ("3", "100000"), ("65537", "3000"), ("1180591620717411303423", "1001")]
         val p = pattern(s, "?a^" + n)
         val power = expr(s, s"$root^$n")
         val x = expr(s, "x^" + n)

@@ -23,7 +23,7 @@ nearly_equal()
     val s = new_store()
 
     gives(s, "y^z*y^x", "y^x*y^z", "[1; y^x, y^z]")
-    gives(s, "y^z*y^(2*z)", "y^(2*z)*y^z", "[1; y^[2; z^1], y^z]")
+    gives(s, "y^(2*z)*y^z", "y^z*y^(2*z)", "[1; y^z, y^[2; z^1]]")
     gives(s, "x^z*y^z", "x^z*y^z", "[1; x^z, y^z]")
     gives(s, "x*x^(1/2)*x^(1/2)", "x*(x^(1/2))^2", "[1; x^1, [1; x^1/2]^2]")
 

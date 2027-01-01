@@ -55,6 +55,12 @@ used_three_times()
 
     answers(s, "h(?f(x), ?f(y), ?f(z))", "h(g(x), g(y), g(z))", ["f is g"])
     none_match(s, "h(?f(x), ?f(y), ?f(z))", ["h(f(x), g(y), g(z))", "h(g(x), f(y), g(z))", "h(g(x), g(y), f(z))", "h(g(x), g(y), gg(z))"])
+
+    // With holes inside, which are not filled when the function is.
+    answers(s, "h(?f(?a), ?f(?b), ?f(?c))", "h(g(x), g(y), g(z))", ["f is g; a = x; b = y; c = z"])
+    none_match(s, "h(?f(?a), ?f(?b), ?f(?c))", ["h(f(x), g(y), g(z))", "h(g(x), f(y), g(z))", "h(g(x), g(y), gg(z))", "h(g(x), g(y), g(z, z))",
+                                                "h(g(x), g(y), z)"])
+    answers(s, "?f(?a) + ?f(?b) + ?r", "f(x) + g(y) + g(z)", ["f is g; a = y; b = z; r = f(x)", "f is g; a = z; b = y; r = f(x)"])
     answers(s, "f(?a, ?a, ?a)", "f(x, x, x)", ["a = x"])
     none_match(s, "f(?a, ?a, ?a)", ["f(y, x, x)", "f(x, y, x)", "f(x, x, y)"])
     answers(s, "f(?a, f(?a, f(?a, ?a)))", "f(x, f(x, f(x, x)))", ["a = x"])

@@ -11,6 +11,10 @@ holes_of_a_product()
     answers(s, "?u*?v", "-x", ["u = -1; v = x", "u = x; v = -1"])
     answers(s, "?u*?v", "x^2*y", ["u = x^2; v = y", "u = y; v = x^2"])
     answers(s, "?u*?v", "x*x^(-1)", ["u = x; v = x^(-1)", "u = x^(-1); v = x"])
+
+    // A number left alone with a sum multiplies through.
+    answers(s, "?u*?v", "2*x*(y + 1)", ["u = 2; v = x*(y + 1)", "u = x; v = 2*y + 2", "u = y + 1; v = 2*x"])
+    answers(s, "?u*?v", "-1/2*(y + 1)^2", ["u = -1/2; v = (y + 1)^2", "u = (y + 1)^2; v = -1/2"])
     none_match(s, "?u*?v*?w", ["x*y", "-7*x", "7"])
     answers(s, "?u*?v*?w", "-7*x*y", ["u = -7; v = x; w = y", "u = -7; v = y; w = x", "u = x; v = -7; w = y", "u = x; v = y; w = -7",
                                       "u = y; v = -7; w = x", "u = y; v = x; w = -7"])
@@ -52,6 +56,9 @@ edge_filled_numbers_together()
     each_matches(s, "f(?a)*g(?b)*?a*?b*?r", [("6*x*f(-2)*g(-3)", "a = -2; b = -3; r = x"), ("7*x*f(7/3)*g(3)", "a = 7/3; b = 3; r = x"),
                                              ("12*f(-2)*g(-3)", "a = -2; b = -3; r = 2")])
     none_match(s, "f(?a)*g(?b)*?a*?b*?r", ["6*x*f(-2)*g(3)", "9*x*f(-2)*g(-3)", "x*f(1)*g(3)", "6*f(-2)*g(-3)"])
+
+    // The number of a part is given back when another that is filled with it is not there.
+    for p in ["f(?a)*?a*g(?a)*?r", "f(?a)*g(?a)*?a*?r"] do answers(s, p, "3*x*f(2)*f(3)*g(3)", ["a = 3; r = x*f(2)"])
 
     // Which of two parts is written first does not matter.
     for p in ["f(?a)*?a*?a^(-1)*?r", "f(?a)*?r*?a^(-1)*?a"] do answers(s, p, "x*y*y^(-1)*f(y)", ["a = y; r = x"])

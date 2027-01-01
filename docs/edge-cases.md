@@ -112,6 +112,13 @@ is written in the case. "Too large" and "division by zero" are refusals.
 | P38 | `(y^z)^MAX*y^z`; `x^(MAX*i)*x^i` | `9223372036854775808` times | edge products: equal powers taken more |
 | P39 | `y^z` 20000 times, at once and one at a time | `(y^z)^20000` | edge size: one power many times |
 | P40 | `x` to 5000 different symbols, each twice, shuffled; the symbols integers, then real | each `x^(2*v)`; each `(x^v)^2` | edge size: many different powers |
+| P41 | `(x*y)^z`, `(x + 1)^z`, `(-2)^z`, `3*sin(x)^y`, `a^z`, `(y^z)^(1/2)`, each taken twice or three times | the power once, to the 2 or the 3 | edge equal: a product, a sum |
+| P42 | `(b*c)^z*(b*c)^z`; `(b + 1)^z*(b + 1)^z` | `(b*c)^(2*z)`; `(b + 1)^(2*z)` | edge equal: a product, a sum |
+| P43 | `y^z*y^x`; `y^z*y^(2*z)`; `x^z*y^z`; `y^z` with `z` in two sets, one of them twice | stay; the last `y^z*(y^z)^2` | edge equal: factors that are nearly |
+| P44 | `(y^z)^(-1)*(y^z)^3*(y^z)^(-2)`; `y^z` four times in two groupings | `(y^z)^3*(y^z)^(-3)`; `(y^z)^4` | edge equal: in any grouping |
+| P45 | `y^z*y^z` to the `3`, `-1`, `0`, `1/2` | `(y^z)^6`; `(y^z)^(-2)`; `(y^z)^0`; `((y^z)^2)^(1/2)` | edge equal: a power of a power |
+| P46 | `y^z*y^z - (y^z)^2`; `0*(y^z)^2*(y^z)^(-3)`; `0*((x*y)^z)^5` | `0*y^z`; `0*y^z*(y^z)^(-1)`; `0*(x*y)^z` | edge equal: taken from each other |
+| P47 | in `(y^z)^2`, `z` by 3, -1, 0, 1/2, `i`; `y` by `b`, -2, 2, 0, 1 | `y^6`, `y^(-2)`, `1`, `(y^(1/2))^2`, `y^(2*i)`; `b^(2*z)`, `((-2)^z)^2`, `2^(2*z)`, `(0^z)^2`, `1` | edge equal: a value put in |
 
 ## The number of a sum
 

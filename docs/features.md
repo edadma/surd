@@ -332,6 +332,7 @@ which one of the two rules must not apply.
 | numbers past 64 bits and back, fractions, 0 | `number` | edge numbers |
 | sums: of nothing, coefficients, terms of 0 | `sum` | edge sums |
 | products: of nothing, exponents, 0 times, the number of a sum | `product` | edge products |
+| equal factors whose base may be 0 or negative | `equal` | edge equal |
 | powers of 0, 1 and -1, next to whole exponents, too large | `power` | edge powers |
 | the greatest size of a number, by each operation | `limit` | edge limit |
 | what is known, one step to each side | `facts` | edge facts |
@@ -341,3 +342,17 @@ which one of the two rules must not apply.
 | any order and grouping of operands at the edge of a rule | `grouping` | edge grouping |
 | a store that is full, empty, or refuses midway | `store` | edge store |
 | time: many, deep, one at a time, and shared parts | `size` | edge size |
+
+[`matching-edge-cases.md`](matching-edge-cases.md) has those of matching, in files named `match_edge_<area>_tests.sysl`:
+
+| Feature | Area | Tests |
+|---|---|---|
+| a hole alone, no holes, lost holes, names, filled parts | `pattern` | match edge, in that file |
+| sets at their limits, when and in what order conditions are asked | `known` | match edge |
+| sums: pieces too few, enough and over | `sum` | match edge |
+| numbers in front of a hole: sign, whole, past 64 bits | `number` | match edge |
+| products: factors, and the numbers of filled parts | `product` | match edge |
+| powers, `exact_root` at every size, denominators | `power` | match edge |
+| parts, what is left over, multiples | `part` | match edge |
+| a match ended, let go, beside others, refused anywhere; `fill` and `replace` refused | `run` | match edge |
+| time: many, and shared parts; a high root | `size` | match edge size |
