@@ -225,6 +225,10 @@ different, still equal, form.
 
 - **Arithmetic and functions with a signature carry conditions along (decided).** `(e given c) + 1` is
   `(e + 1) given c`, and combining two conditional values joins their conditions with `and`.
+- **What is left under a coefficient of 0 is shown as a condition (decided).** An expression such as
+  `1/x + 0*y^(-1)` keeps its last term only to say where it is undefined, so at the prompt it is shown as
+  `1/x given y != 0`. A part that is a condition on something's sign, such as `0*log(y)`, is shown the same way,
+  as `given y > 0`. The expression itself is unchanged; the program sees the same value either way.
 - **Substitution decides again.** Substituting `a = 0` into a value given `a != 0` fails; it never
   divides by zero.
 - **Tests stay strict.** Testing a conditional value whose condition is not known to hold is a fault.
