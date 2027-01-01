@@ -23,7 +23,7 @@ matched and given to other functions.
 | how to add two machine integers, big integers, fractions or floats | which domains use that |
 
 The test of this is in the suite: no source file of the machine may name a mathematical law or domain, and every feature
-is tested on an algebra where the usual laws fail (section 9).
+is tested on an algebra where the usual laws fail (section 10).
 
 ## 2. What is taken from FunL
 
@@ -32,13 +32,13 @@ FunL's machine is copied, not depended on: its `Value` and its instructions are 
 | From FunL | Lines, about | Change |
 |---|---|---|
 | control stack, marks, trail, frames, generators | 1,500 | none expected |
-| run loop, instructions, emitter | 1,800 | Prolog, regex, scanning and tasks come out |
+| run loop, instructions, emitter | 1,800 | Prolog's built-ins, regex, scanning and tasks come out |
 | function clauses and their index | 1,300 | clauses are put in order by set (section 5) |
 | values, objects, collector, lists, maps, numbers | 3,000 | symbols, expressions, sets and domains go in |
 | scanner, parser, name resolution, compiling | 7,500 | Surd's syntax; literals touching names |
-| unification | 750 | kept for `free` and relations, later |
+| unification, logic variables, relations | 750 | expressions unify; the occurs check is always made (section 8) |
 
-Left behind: the Prolog front end, regexes and string scanning, graphics, files and processes, tasks, packages. Anything
+Left behind: the reader for Prolog's own syntax (relations in FunL's syntax stay), regexes and string scanning, graphics, files and processes, tasks, packages. Anything
 of these can be brought over when it is wanted.
 
 ## 3. Values
@@ -167,9 +167,25 @@ Parts whose holes are all filled go first, then parts with a head of their own, 
 was worked out and tested in the earlier matcher, and holds for any operator. Its rules on coefficients, roots, signs and denominators do not come along.
 
 **What is written is what is matched.** `2 * ?a` matches `2*x`, and not `6*x`: that six is twice three is arithmetic. A library can offer it as a
-function a pattern may call. One question is open (section 10).
+function a pattern may call. One question is open (section 11).
 
-## 8. Deciding
+## 8. Relations
+
+**Relations are part of the core (decided).** They are for problems where several methods might work, which one is not known in advance, and a
+choice may prove wrong only later: integrating, proving conditions, solving, finding derivations. Where there is one obvious way
+forward, as in `diff` and `expand`, a function is faster and easier to debug. Each can call the other, as in FunL.
+
+- **All the clauses are tried, in the order written.** They are not sorted by set, and the first that fits does not exclude the rest.
+- **Two expressions unify** when they have the same head, as many arguments, and arguments that unify in turn. A symbol unifies only with itself. The
+  machine uses no law: `2*a ~ 6` fails, and finding `a = 3` is the work of `solve`.
+- **The occurs check is always made,** so `v ~ sin(v)` fails for a free `v`. FunL leaves it out by default.
+- **Arithmetic on an unknown that is not yet filled in is a fault.** So no expression is put in standard form with a hole in it, to be wrong once the
+  hole is filled. This is why an answer is built by the last goal, `r ~ a + b`, and not written in the head.
+- **A fault ends the search; only failure tries the next clause.** A goal about something that may be undecided asks
+  `decide(x > 0) == #true`, which fails where `x > 0` would fault.
+- **A search that may go round for ever carries its own limit,** as an argument. The machine adds none.
+
+## 9. Deciding
 
 `a > b` is a call like any other, and `>` is an operator that an ordered structure has. It succeeds, fails, or faults because no definition decides it.
 
@@ -177,7 +193,7 @@ function a pattern may call. One question is open (section 10).
 - `a > b` asking whether `a - b` is in `Positive` is a definition in `OrderedGroup`, in Surd.
 - `same` always answers. `==` is the domain's: for `Integer` it is exact, for `Real` it may fault.
 
-## 9. Order of work
+## 10. Order of work
 
 Each step ends in something that can be typed at a prompt, and with the three testing passes.
 
@@ -187,8 +203,8 @@ Each step ends in something that can be typed at a prompt, and with the three te
 | 2 | `x in S`, signatures, calls that are their own value, `hold`, `head`, `args`, `same`, `order`, quoting, printing | symbols are natural in the language |
 | 3 | sets, facts, choosing by set, deciding | selection works before any algebra depends on it |
 | 4 | structures and domains; `Integer`, `Rational`, `Real` written in Surd; **timing** | standard forms can live in the library |
-| 5 | patterns over expressions, declared operators, rule sets, strategies | rules are usable |
-| 6 | `given`; `diff`, `expand`, `simplify`, `solve`; the well-known functions | the design's five programs |
+| 5 | patterns over expressions, declared operators, rule sets, strategies; `free`, `~` and relations | rules and searches are usable |
+| 6 | `given`; `diff`, `expand`, `simplify`, `solve`; the well-known functions; a small `integral` and a prover of conditions, both as relations | the design's five programs, and that relations earn their place |
 
 **From step 2 on, every feature is tested on several algebras:**
 
@@ -200,7 +216,7 @@ Each step ends in something that can be typed at a prompt, and with the three te
 | an operator with no laws | anything may be rearranged |
 | `Real` | nothing: the familiar case |
 
-## 10. Open questions
+## 11. Open questions
 
 1. **How is `?a^2 - ?b^2` matched in `Real`,** where `x^2 - y^2` is held as `x^2 + (-1)*y^2`? *Suggested:* a rule's pattern is put through the domain's
    own code when it is loaded, with its holes as symbols. The rule then has the same form as what it meets, whatever that is. The cost is that a domain's
@@ -211,7 +227,7 @@ Each step ends in something that can be typed at a prompt, and with the three te
 4. **Is a domain's code for `+` allowed to call `+`?** It must, to add coefficients, and it can loop. *Suggested:* allowed, with a limit on depth that names the
    definitions going round.
 
-## 11. The code set aside
+## 12. The code set aside
 
 The tag `commuting-core` holds expressions and matching for commuting numbers, in sysl, with its rules and tests. It is not built on. It remains
 useful for its test cases, which say what `Real`'s library should do, and for how it matched deep patterns without recursion.

@@ -356,7 +356,7 @@ structure Field extends CommutativeRing
   definition (section 11).
 
 A law such as `associative(*)` has no direction, so it cannot be a rule: it says how terms may be regrouped or
-reordered, and matching and canonical form use it for that.
+reordered, and matching and standard forms use it for that.
 
 ### Laws
 
@@ -413,7 +413,7 @@ are written with these.
 
 - `Integer` is unbounded and `Rational` is exact. `7/2` is a rational.
 - `Real` is a domain whose elements are exact: rationals, constants such as `pi`, and expressions in
-  canonical form. Equality in it cannot always be decided, so `==` may fault (section 6).
+  standard form. Equality in it cannot always be decided, so `==` may fault (section 6).
 
 ### What a written number means
 
@@ -493,7 +493,23 @@ free front, back
 every append(front, back, [1, 2, 3]) do write(front, back)
 ```
 
-Unification compares canonical forms and does not search for rearrangements. Unification modulo
+An unknown never unifies with an expression that contains it. Relations suit problems where several methods might
+work and a choice may prove wrong only later. Each method is a clause, and another is added without
+touching the rest:
+
+```
+def
+  integral(?c, x, r) :- independent(c, x) & r ~ c*x
+  integral(?u + ?v, x, r) :- integral(u, x, a) & integral(v, x, b) & r ~ a + b
+  integral(?u * ?dv, x, r) :-
+    integral(dv, x, v)
+    integral(v * diff(u, x), x, w)
+    r ~ u*v - w
+```
+
+The last clause can go round for ever, so a real version carries a limit on depth.
+
+Unification compares expressions as they stand and does not search for rearrangements. Unification modulo
 associativity and commutativity can have an enormous number of answers, and is left to libraries.
 
 ### Keeping matching affordable
@@ -768,15 +784,16 @@ basic equation solver and the well-known functions, and little else.
 | exact numbers, `MachineInt`, `MachineReal`, `approx` | machine numbers of a stated size |
 | symbols in the familiar number sets, and deciding | sets defined by the program, new facts |
 | `def` in both forms, `if`, `match`, lists, function values | modules, packages |
-| several results: `\|`, `<-`, `every`, `limit` | relations, `free`, unification |
+| several results: `\|`, `<-`, `every`, `limit`; relations, `free`, unification | |
 | patterns, rule sets, strategies | rules added by other modules |
 | `given`, equations, quoting | `assuming` |
 | `sqrt`, `abs`, `exp`, `log`, `sin`, `cos`, `tan`, `pi` | inverse and hyperbolic functions |
-| `expand`, `simplify`, `diff`; `solve` for linear and quadratic equations | `factor`, higher degrees, systems, `integrate` |
+| `expand`, `simplify`, `diff`; `solve` for linear and quadratic equations | `factor`, higher degrees, systems, a full `integrate` |
+| a small `integral` and a prover of conditions, written as relations | |
 | `Integer`, `Rational`, `Real`, `Complex`, and the structures they have, with rules written in Surd | new domains and structures, `hom` |
 | a prompt to type at | |
 
-**`simplify`, `diff` and `solve` are written in Surd.** That is the test of the design: where one of them is
+**`simplify`, `diff`, `solve` and `integral` are written in Surd.** That is the test of the design: where one of them is
 awkward to write, the language is what changes.
 
 The order is in [`implementation.md`](implementation.md), which starts from FunL's machine.
