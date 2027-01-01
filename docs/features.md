@@ -254,13 +254,15 @@ that the expression and the pattern are unchanged. So each is a negative test of
 | shaped parts of a sum | matching: shaped parts of a sum | the same: one over, another function or coefficient |
 | an exact part goes before a divided one; each way to be exact | order: an exact part | the same: each with another value in the exact part |
 | each way a part is divided, at any depth | order: each way a part is divided (two tests) | the same: each with another value in the other part |
-| each way a part is shared, at any depth, and one that is divided too | order: each way a part is shared; divided and shared; a hole in two parts | the same |
-| the groups found afresh after a hole is filled | order: the groups are found afresh | the same: another value in the part that fills the hole |
+| a part is loose by two parts with holes, at any depth, and one that is divided too | order: two parts with holes; divided and loose; a hole in two parts | the same: another value in the part that fills the hole |
+| a part is loose by a number in front of several factors, at any depth | order: a number in front of several factors | the same; and without the number |
+| the groups found afresh after a hole is filled: loose to exact, to divided, and still loose | order: the groups are found afresh | the same: another value in the part that fills the hole |
 | a filled part goes before other shaped parts | order: a part that is filled | the same: not there, and one way fewer is refused |
 | the order written within a group | order: within a group | the same: no other order of the answers |
 | the groups in a product, and inside a part | order: the shaped parts of a product; inside a part | the same: each with another value |
 | the multiple, said by the first shaped part matched | order: the multiple is said by | the same: another multiple |
-| a square of a sum in any order | order: a square of a sum; the spec's example (ignored: the spec does not agree with itself) | the same: two that are no squares |
+| a square of a sum in any order | order: a square of a sum; the spec's example; squares with numbers in front | the same: those that are no squares |
+| the written order may change which answers there are | order: where the order written changes | the same: the other order of each |
 | the same answers in every order of shaped parts | generated: patterns whose parts all have a shape | the same: the answers are compared whole |
 | a pattern of very many shaped parts | order: a pattern of 10000 parts | the same: neither expression matches |
 | holes of a sum with a set | matching: holes of a sum with a set | the same: one over, and none in the set |

@@ -614,22 +614,32 @@ private unsettled(parts: Buf[&Sketch], exps: Buf[&Sketch], env: Env) -> int
 
     n
 
-// "Somewhere a sum or a product has two or more parts with unfilled holes."
-private is_shared(p: &Sketch, env: Env) -> bool = *p match
+// "Somewhere a sum or a product has two or more parts with unfilled holes, or a product of two or more factors has an unfilled
+// hole, and a number other than 1 in front": in `p`, which has such a number in front if `numbered`.
+private is_loose(p: &Sketch, numbered: bool, env: Env) -> bool = *p match
     Open(_) | Exact(_) -> false
-    Several(_, parts, _) -> unsettled(parts, buf(), env) >= 2 || any_shared(parts, env)
-    Joined(_, bases, exps) -> unsettled(bases, exps, env) >= 2 || any_shared(bases, env) || any_shared(exps, env)
-    Called(_, args) -> any_shared(args, env)
-    AnyCalled(_, arg) -> is_shared(arg, env)
+    Several(numbers, parts, _) ->
+        for i in 0..<parts.len()
+            if is_loose(parts[i], !is_one(numbers[i]), env) then return true
 
-private any_shared(parts: Buf[&Sketch], env: Env) -> bool
+        unsettled(parts, buf(), env) >= 2
+    Joined(number, bases, exps) ->
+        val open = unsettled(bases, exps, env)
+        val with_number = numbered || !is_one(number)
+
+        open >= 2 || with_number && bases.len() >= 2 && open >= 1 || any_loose(bases, env) || any_loose(exps, env)
+    Called(_, args) -> any_loose(args, env)
+    AnyCalled(_, arg) -> is_loose(arg, false, env)
+
+private any_loose(parts: Buf[&Sketch], env: Env) -> bool
     for p in parts
-        if is_shared(p, env) then return true
+        if is_loose(p, false, env) then return true
 
     false
 
-// "Somewhere a hole has a number other than 1 in front, or is to a literal power other than 1": in `p`, which has a
-// number other than 1 in front if `numbered`.
+// "Somewhere a hole by itself has a number other than 1 in front, or is to a literal power other than 1, or both": in `p`,
+// which has such a number in front if `numbered`. A hole among other factors with a number in front is not by itself, but
+// that part is loose, which is asked first.
 private is_divided(p: &Sketch, numbered: bool, env: Env) -> bool = *p match
     Open(_) -> numbered && !settled(p, env)
     Exact(_) -> false
@@ -655,9 +665,9 @@ private is_divided_power(base: &Sketch, exp: &Sketch, numbered: bool, env: Env) 
 
     is_divided(base, false, env) || is_divided(exp, false, env)
 
-// The group of a shaped part: 1 is exact, 2 divided and 3 shared.
+// The group of a shaped part: 1 is exact, 2 divided and 3 loose.
 private group_of(side: Side2, env: Env, of_sum: bool) -> int
-    if is_shared(side.base, env) || is_shared(side.exp, env) then return 3
+    if is_loose(side.base, of_sum && !is_one(side.written), env) || is_loose(side.exp, false, env) then return 3
 
     val divided = if of_sum then is_divided(side.base, !is_one(side.written), env) else is_divided_power(side.base, side.exp, false, env)
 

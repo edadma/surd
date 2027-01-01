@@ -21,7 +21,8 @@ exact_before_divided()
     // `2*?a` does not match `y` by itself. Each of the others is exact, and gives half of `y`.
     for (part, e, near) in [("g(?a)", "g(1/2*y)", "g(1/3*y)"), ("2*g(?a)", "2*g(1/2*y)", "2*g(y)"), ("g(x + ?a)", "g(x + 1/2*y)", "g(x + y)"),
                             ("g(?a + 3)", "g(1/2*y + 3)", "g(1/2*y + 2)"), ("g(x*?a)", "g(1/2*x*y)", "g(x*y)"), ("x^?a", "x^(1/2*y)", "x^y"),
-                            ("g(?a)^3", "g(1/2*y)^3", "g(1/2*y)^2"), ("g(z, h(h(x + ?a)))", "g(z, h(h(x + 1/2*y)))", "g(z, h(h(x + y)))")]
+                            ("2*x^?a", "2*x^(1/2*y)", "2*x^y"), ("g(?a)^3", "g(1/2*y)^3", "g(1/2*y)^2"),
+("g(z, h(h(x + ?a)))", "g(z, h(h(x + 1/2*y)))", "g(z, h(h(x + y)))")]
         finds_either_way(s, "f(2*?a)", part, " + ", "f(y) + " + e, ("a = 1/2*y", "a = 1/2*y"), "f(y) + " + near)
 
     finds_either_way(s, "f(2*?n)", "?b^?n", " + ", "f(y) + x^(1/2*y)", ("n = 1/2*y; b = x", "b = x; n = 1/2*y"), "f(y) + x^y")
@@ -32,25 +33,25 @@ each_divided_after_exact()
     val s = new_store()
 
     // By itself, each of these either does not match or gives another value.
-    for (part, e, a) in [("f(-?a)", "f(x)", "-x"), ("f(2*?a)", "f(x)", "1/2*x"), ("f(2*?a + y)", "f(x + y)", "1/2*x"), ("3*x*?a", "3/2*x*y", "1/2*y"),
-                         ("-x*?a", "x*y", "-y"), ("f(3*x*?a)", "f(3/2*x*y)", "1/2*y"), ("?a^2", "x^2", "-x"), ("f(?a^2)", "f(x^2)", "-x"),
+    for (part, e, a) in [("f(-?a)", "f(x)", "-x"), ("f(2*?a)", "f(x)", "1/2*x"), ("f(2*?a + y)", "f(x + y)", "1/2*x"),
+                         ("?a^2", "x^2", "-x"), ("f(?a^2)", "f(x^2)", "-x"), ("3*?a^2", "3*x^2", "-x"), ("f(-?a^2)", "f(-x^2)", "-x"),
                          ("?a^3", "(x^y)^3", "x^y"), ("?a^(-1)", "(x^(-2))^(-1)", "x^(-2)"), ("x^(2*?a)", "x^y", "1/2*y"),
                          ("h(z, h(h(-?a)))", "h(z, h(h(x)))", "-x"), ("?a^2*f(y)", "x^2*f(y)", "-x")]
         finds_either_way(s, part, "g(?a)", " + ", e + " + g(" + a + ")", ("a = " + a, "a = " + a), e + " + g(z)")
 
-@test("order: each way a part is divided, which goes before a shared one")
-each_divided_before_shared()
+@test("order: each way a part is divided, which goes before a loose one")
+each_divided_before_loose()
     val s = new_store()
 
     // `?a` of `k(?a + ?b)` takes one piece, and never `y + z`.
-    for (part, e) in [("f(-?a)", "f(-y - z)"), ("f(2*?a)", "f(2*y + 2*z)"), ("f(2*?a + x)", "f(x + 2*y + 2*z)"), ("3*x*?a", "3*x*(y + z)"),
-                      ("-x*?a", "-x*(y + z)"), ("f(3*x*?a)", "f(3*x*(y + z))"), ("?a^2", "(y + z)^2"), ("?a^(-1)", "(y + z)^(-1)"),
+    for (part, e) in [("f(-?a)", "f(-y - z)"), ("f(2*?a)", "f(2*y + 2*z)"), ("f(2*?a + x)", "f(x + 2*y + 2*z)"),
+                      ("?a^2", "(y + z)^2"), ("3*?a^2", "3*(y + z)^2"), ("f(-?a^2)", "f(-(y + z)^2)"), ("?a^(-1)", "(y + z)^(-1)"),
                       ("f(?a^(-3))", "f((y + z)^(-3))"), ("?a^(1/2)", "(y + z)^(1/2)"), ("x^(2*?a)", "x^(2*y + 2*z)"),
                       ("h(z, h(h(-?a)))", "h(z, h(h(-y - z)))")]
         finds_either_way(s, "k(?a + ?b)", part, " + ", "k(w + y + z) + " + e, ("a = y + z; b = w", "a = y + z; b = w"), "k(w + x + z) + " + e)
 
-@test("order: each way a part is shared, which goes after a divided one and an exact one")
-each_shared_last()
+@test("order: two parts with holes make a part loose, which goes after a divided one and an exact one")
+two_open_parts_last()
     val s = new_store()
 
     // Of several pieces of a sum or a product each of these takes one for `a`, and never the two that it is.
@@ -60,8 +61,25 @@ each_shared_last()
         finds_either_way(s, part, "f(-?a)", " + ", e + " + f(-(" + a + "))", (s"a = $a; b = $b", s"a = $a; b = $b"), e + " + f(-x)")
         finds_either_way(s, part, "f(?a)", " + ", e + " + f(" + a + ")", (s"a = $a; b = $b", s"a = $a; b = $b"), e + " + f(x)")
 
-@test("order: a part that is divided and shared is shared")
-divided_and_shared()
+@test("order: a number in front of several factors makes a part loose, which goes after a divided one and an exact one")
+numbered_factors_last()
+    val s = new_store()
+
+    // `?a` is `-1/2*y`, which none of these finds by itself: a sign, or a number that does not divide, is in the way.
+    for (part, e) in [("3*x*?a", "-3/2*x*y"), ("-x*?a", "1/2*x*y"), ("1/2*x*z*?a", "-1/4*x*y*z"), ("3*x*?a^2", "3/4*x*y^2"), ("3*?a*f(z)", "-3/2*y*f(z)"),
+                      ("k(3*x*?a)", "k(-3/2*x*y)"), ("k(3*x*?a + z)", "k(z - 3/2*x*y)"), ("x^(3*z*?a)", "x^(-3/2*y*z)"),
+                      ("h(x, h(h(3*x*?a)))", "h(x, h(h(-3/2*x*y)))")]
+        finds_either_way(s, part, "g(?a^3)", " + ", e + " + g(-1/8*y^3)", ("a = -1/2*y", "a = -1/2*y"), e + " + g(-y^3)")
+        finds_either_way(s, part, "g(?a)", " + ", e + " + g(-1/2*y)", ("a = -1/2*y", "a = -1/2*y"), e + " + g(-y)")
+
+    // The hole may be further in. The divided parts go first, and so they move last; without the 3 the others do.
+    answers(s, "3*x*f(?a) + 3*x*f(?b) + g(-?c) + g(-?d)", "3*x*f(w) + 3*x*f(x) + g(-y) + g(-z)",
+            ["a = w; b = x; c = y; d = z", "a = x; b = w; c = y; d = z", "a = w; b = x; c = z; d = y", "a = x; b = w; c = z; d = y"])
+    answers(s, "x*f(?a) + x*f(?b) + g(-?c) + g(-?d)", "x*f(w) + x*f(x) + g(-y) + g(-z)",
+            ["a = w; b = x; c = y; d = z", "a = w; b = x; c = z; d = y", "a = x; b = w; c = y; d = z", "a = x; b = w; c = z; d = y"])
+
+@test("order: a part that is divided and loose is loose")
+divided_and_loose()
     val s = new_store()
 
     for (part, e, a, b) in [("2*?a*?b", "6*w*y*z", "y*z", "3*w"), ("k(-?a*?b)", "k(-w*y*z)", "y*z", "w"), ("k(?a + 2*?b)", "k(2*w + y + z)", "y + z", "w"),
@@ -70,14 +88,14 @@ divided_and_shared()
 
         finds_either_way(s, part, "f(-?a)", " + ", e + " + f(-(" + a + "))", (other, s"a = $a; b = $b"), e + " + f(-x)")
 
-@test("order: a hole in two parts of a sum is shared, and in two arguments of a call is not")
+@test("order: a hole in two parts of a sum makes it loose, and in two arguments of a call does not")
 one_hole_twice()
     val s = new_store()
 
     // The call is exact, and goes before the one that is divided.
     finds_either_way(s, "f(2*?a)", "g(?a, ?a)", " + ", "f(x) + g(1/2*x, 1/2*x)", ("a = 1/2*x", "a = 1/2*x"), "f(x) + g(1/2*x, x)")
 
-    // `h` is shared, and goes after the cube. Were it divided it would go first when written first, and give `x`.
+    // `h` is loose, and goes after the cube. Were it divided it would go first when written first, and give `x`.
     finds_either_way(s, "h(?a + ?a^2)", "k(?a^3)", " + ", "h(x^2 - x) + k(-x^3)", ("a = -x", "a = -x"), "h(x^2 - x) + k(-y^3)")
 
 @test("order: the groups are found afresh after a hole is filled")
@@ -88,14 +106,23 @@ found_afresh()
     answers(s, "f(2*?b) + g(?a + ?b) + k(?a)", "f(y) + g(x + 1/2*y) + k(x)", ["b = 1/2*y; a = x"])
     answers(s, "f(2*?b) + g(?a*?b) + k(?a)", "f(y) + g(1/2*x*y) + k(x)", ["b = 1/2*y; a = x"])
     no_match(s, "f(2*?b) + g(?a + ?b) + k(?a)", "f(y) + g(x + 1/2*y) + k(z)")
+    no_match(s, "f(2*?b) + g(?a*?b) + k(?a)", "f(y) + g(1/3*x*y) + k(x)")
 
     // Divided before, and exact then.
     answers(s, "f(2*?b) + g(?a^2, ?b) + k(?a)", "f(y) + g(x^2, 1/2*y) + k(x)", ["b = 1/2*y; a = x"])
     no_match(s, "f(2*?b) + g(?a^2, ?b) + k(?a)", "f(y) + g(x^2, 1/3*y) + k(x)")
 
-    // Shared before, and divided then: before `h`, which is shared and written first.
-    answers(s, "h(?b + ?c) + g(-?a*?b) + k(?a)", "h(w + y + z) + g(-x*(y + z)) + k(x)", ["b = y + z; c = w; a = x"])
-    no_match(s, "h(?b + ?c) + g(-?a*?b) + k(?a)", "h(w + y + z) + g(-x*(x + z)) + k(x)")
+    // Loose before, and divided then: before `h`, which is loose and written first.
+    answers(s, "h(?b + ?c) + g(?a + ?a^2, -?b) + k(?a)", "h(w + y + z) + g(x + x^2, -y - z) + k(x)", ["b = y + z; c = w; a = x"])
+    no_match(s, "h(?b + ?c) + g(?a + ?a^2, -?b) + k(?a)", "h(w + y + z) + g(x + x^2, -x - z) + k(x)")
+
+    // Loose before, and still then, for the number: after `f`, which is divided and written second.
+    for p in ["g(3*?a*?b) + f(?b^3) + k(?a)", "3*?a*?b + f(?b^3) + k(?a)"]
+        val (from, to) = if p.starts_with("g") then ("g(", ")") else ("", "")
+
+        answers(s, p, from + "3/2*x*y" + to + " + f(1/8*y^3) + k(x)", ["a = x; b = 1/2*y"])
+        no_match(s, p, from + "3/2*x*y" + to + " + f(y^3) + k(x)")
+        no_match(s, p, from + "3/2*x*y" + to + " + f(1/8*y^3) + k(z)")
 
     // One after another, each the reverse of the order written.
     answers(s, "f(2*?d) + g(?c + ?d) + h(?b + ?c) + k(?a + ?b) + k(x, ?a)",
@@ -130,7 +157,7 @@ written_within_a_group()
     answers(s, "f(-?c) + g(?b) + f(-?a)", "f(-x) + f(-y) + g(z)", ["c = x; b = z; a = y", "c = y; b = z; a = x"])
     answers(s, "?b^2 + g(?c) + ?a^2", "x^2 + 9*y^2 + g(z)", ["b = x; c = z; a = 3*y", "b = 3*y; c = z; a = x"])
 
-    // Shared. The first written moves last.
+    // Loose. The first written moves last.
     answers(s, "h(?a + ?b) + k(?c + ?d)", "h(w + x) + k(y + z)",
             ["a = w; b = x; c = y; d = z", "a = w; b = x; c = z; d = y", "a = x; b = w; c = y; d = z", "a = x; b = w; c = z; d = y"])
     answers(s, "k(?c + ?d) + h(?a + ?b)", "h(w + x) + k(y + z)",
@@ -200,21 +227,57 @@ squares_in_any_order()
     no_match(s, "2*?a*?b + ?b^2 + ?a^2", "x^2 + 6*x*y + 4*y^2")
     no_match(s, "2*?a*?b + ?b^2 + ?a^2", "x^2 + x*y + 1/9*y^2")
 
-    answers(s, "?a^2 + ?b^2 + 2*?a*?b", "x^2 + x*y + 1/4*y^2", ["a = x; b = 1/2*y", "a = 1/2*y; b = x"])
-    answers(s, "?b^2 + ?a^2 + 2*?a*?b", "x^2 + x*y + 1/4*y^2", ["b = x; a = 1/2*y", "b = 1/2*y; a = x"])
-
-// TODO: take `ignore` away when `docs/matching.md` says which of `2*?a*?b` and `?b^2` goes first once `a` is filled. By its
-// groups both are divided then, and the first written goes; by its example `?b^2` does.
-@test("order: the spec's example, and the other orders with 2*?a*?b before a square",
-      ignore: "the groups and the example of docs/matching.md do not agree")
+@test("order: the spec's example, in each of the six orders")
 squares_with_halves()
     val s = new_store()
 
-    for p in ["?a^2 + 2*?a*?b + ?b^2", "2*?a*?b + ?a^2 + ?b^2"]
+    for p in ["?a^2 + 2*?a*?b + ?b^2", "?a^2 + ?b^2 + 2*?a*?b", "2*?a*?b + ?a^2 + ?b^2"]
         answers(s, p, "x^2 + x*y + 1/4*y^2", ["a = x; b = 1/2*y", "a = 1/2*y; b = x"])
 
-    answers(s, "?b^2 + 2*?a*?b + ?a^2", "x^2 + x*y + 1/4*y^2", ["b = x; a = 1/2*y", "b = 1/2*y; a = x"])
+    for p in ["?b^2 + 2*?a*?b + ?a^2", "?b^2 + ?a^2 + 2*?a*?b"]
+        answers(s, p, "x^2 + x*y + 1/4*y^2", ["b = x; a = 1/2*y", "b = 1/2*y; a = x"])
+
     answers(s, "2*?a*?b + ?b^2 + ?a^2", "x^2 + x*y + 1/4*y^2", ["a = 1/2*y; b = x", "a = x; b = 1/2*y"])
+
+@test("order: squares with numbers in front, and a square beside a product with its hole, in every order")
+squares_with_numbers()
+    val s = new_store()
+
+    // One answer: 4 does not go into 1/4 a whole number of times, so `4*?a^2` is not `1/4*y^2`.
+    for (p, answer) in [("4*?a^2 + 4*?a*?b + ?b^2", "a = x; b = 1/2*y"), ("4*?a^2 + ?b^2 + 4*?a*?b", "a = x; b = 1/2*y"),
+                        ("4*?a*?b + 4*?a^2 + ?b^2", "a = x; b = 1/2*y"), ("4*?a*?b + ?b^2 + 4*?a^2", "a = x; b = 1/2*y"),
+                        ("?b^2 + 4*?a^2 + 4*?a*?b", "b = 1/2*y; a = x"), ("?b^2 + 4*?a*?b + 4*?a^2", "b = 1/2*y; a = x")]
+        answers(s, p, "4*x^2 + 2*x*y + 1/4*y^2", [answer])
+        no_match(s, p, "4*x^2 + 2*x*y + 1/9*y^2")
+        no_match(s, p, "4*x^2 + 3*x*y + 1/4*y^2")
+
+    finds_either_way(s, "?a^2", "3*x*?a", " + ", "1/9*y^2 + x*y", ("a = 1/3*y", "a = 1/3*y"), "1/4*y^2 + x*y")
+
+// Parts of one group that share a hole, or the multiple, where the first written settles what the other then has to fit.
+// Only one of the two orders finds what the other order says, as `docs/matching.md` allows.
+@test("order: where the order written changes which answers there are")
+order_that_matters()
+    val s = new_store()
+
+    // Exact: `x + 3*x` is one piece, `4*x`, and has no `x` in it; and `x*x` is `x^2`.
+    no_match(s, "f(x + ?a) + g(?a)", "f(4*x) + g(3*x)")
+    answers(s, "g(?a) + f(x + ?a)", "f(4*x) + g(3*x)", ["a = 3*x"])
+    no_match(s, "f(x*?a) + g(?a)", "f(x^2) + g(x)")
+    answers(s, "g(?a) + f(x*?a)", "f(x^2) + g(x)", ["a = x"])
+
+    // Divided: 2 must go into a coefficient a whole number of times, and -1 need not; and a square has its positive root.
+    no_match(s, "g(2*?a) + f(-?a)", "f(-1/2*x) + g(x)")
+    answers(s, "f(-?a) + g(2*?a)", "f(-1/2*x) + g(x)", ["a = 1/2*x"])
+    no_match(s, "f(?a^2) + g(?a^3)", "f(x^2) + g(-x^3)")
+    answers(s, "g(?a^3) + f(?a^2)", "f(x^2) + g(-x^3)", ["a = -x"])
+
+    // Loose: a hole that is not the last takes one piece, and the last all the others.
+    answers(s, "f(?a + ?b) + g(?b + ?c)", "f(x + y + z) + g(w + y + z)", ["a = x; b = y + z; c = w"])
+    answers(s, "g(?b + ?c) + f(?a + ?b)", "f(x + y + z) + g(w + y + z)", ["b = y; c = w + z; a = x + z", "b = z; c = w + y; a = x + y"])
+
+    // The multiple: `3*x*?a` says 1 or 4, and `3*z*?b` says 1 or 2.
+    part_answers(s, "3*x*?a + 3*z*?b", "12*x*y + 6*w*z", ["a = 4*y; b = 2*w"])
+    part_answers(s, "3*z*?b + 3*x*?a", "12*x*y + 6*w*z", ["b = 2*w; a = 4*y", "b = w; a = 2*y; times 2"])
 
 @test("order: a pattern of 10000 parts, each of which another has to fill a hole of")
 long_chain()
@@ -222,12 +285,12 @@ long_chain()
     var w = new_pattern(s)
     var parts: Buf[Part] = buf()
 
-    // Each is shared until the one written after it has been matched, and then divided.
-    for i in 0..<10000 do parts.push(w.call("f", [w.multiply(w.fixed(Int(2)), w.multiply(w.hole(s"h$i"), w.hole(s"h${i + 1}")))]))
+    // Each is loose until the one written after it has been matched, and then exact.
+    for i in 0..<10000 do parts.push(w.call("f", [w.multiply(w.hole(s"h$i"), w.hole(s"h${i + 1}"))]))
 
     parts.push(w.call("g", [w.hole("h10000")]))
 
     val p = w.finish(w.sum(parts.view())).unwrap()
 
-    no_more(p.matches(expr(s, "f(2*x*y) + g(y)")), "a chain")
-    no_more(p.matches(expr(s, "f(2*x*y) + g(z)")), "a chain that stops at once")
+    no_more(p.matches(expr(s, "f(x*y) + g(y)")), "a chain")
+    no_more(p.matches(expr(s, "f(x*y) + g(z)")), "a chain that stops at once")

@@ -90,8 +90,10 @@ numbers_over_fractions()
     none_whole("2*?u*?v", ["2/3*x*y", "x*y"])
     none_whole("g(?a, 2*?a*?b)", ["g(1/2*y, x*y)", "g(3/2*y, 2*x*y)"])
     whole("g(?a, 2*?a*?b)", "g(3/2*y, 6*x*y)", ["a = 3/2*y; b = 2*x"])
-    none_whole("?a^2 + 2*?a*?b + ?b^2", ["x^2 + x*y + 1/4*y^2"])
-    part("?a^2 + 2*?a*?b + ?b^2", "x^2 + x*y + 1/4*y^2", ["a = y; b = 2*x; times 1/4"])
+
+    // Both squares go first, so that 2 has nothing to divide.
+    whole("?a^2 + 2*?a*?b + ?b^2", "x^2 + x*y + 1/4*y^2", ["a = x; b = 1/2*y", "a = 1/2*y; b = x"])
+    part("?a^2 + 2*?a*?b + ?b^2", "x^2 + x*y + 1/4*y^2", ["a = x; b = 1/2*y", "a = 1/2*y; b = x", "a = y; b = 2*x; times 1/4"])
 
 @test("match pairs: a number in front of a sum passes over what has 0 in front")
 numbers_over_zero()

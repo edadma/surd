@@ -104,7 +104,7 @@ private[surd] struct Plan
 //
 // **What has to be filled is kept in counters,** which only go down. A counter that comes to 0 takes one from each that it
 // tells, so filling a hole costs no more than what it changes, and all of them together no more than the pattern is long.
-// Each node has the four that `Tally` names, and a sum or a product has some of its own besides.
+// Each node has the three that `Tally` names, and a sum or a product has some of its own besides.
 private[surd] struct Graph
     at: Map[usize, int]
     nodes: Buf[Expr]
@@ -122,21 +122,20 @@ private enum Tally
     // The parts with holes to fill. A hole counts itself.
     Open
 
-    // The factors that are holes to fill, with the exponent 1. Of a hole, it is not kept.
-    Plain
-
-    // The holes to fill with a number in front or a literal power, and the parts that have any.
+    // The holes to fill that have a number in front or a literal power, and the parts with any at some depth.
     Divided
 
-    // The parts in which a sum or a product has two parts with holes to fill, and 1 if this is one itself.
-    Shared
+    // The parts that are loose at some depth, and why this is one itself: it is a sum or a product of which two parts have
+    // holes to fill, or a number is in front of several factors with one.
+    Loose
+
+private const TALLIES: usize = 3
 
 // Where the counter of a node is.
-private counter(node: usize, tally: Tally) -> usize = 4 * node + (tally match
+private counter(node: usize, tally: Tally) -> usize = TALLIES * node + (tally match
     Tally.Open -> 0
-    Tally.Plain -> 1
-    Tally.Divided -> 2
-    Tally.Shared -> 3)
+    Tally.Divided -> 1
+    Tally.Loose -> 2)
 
 // Whether an expression is something other than a small integer, and so has a node.
 private has_node(e: Expr) -> bool = address(e) != 0
@@ -171,7 +170,7 @@ private[surd] graph_of(e: Expr, holes: Buf[HoleInfo], symbols: Buf[Expr]) -> Gra
         g.at.put(address(x), int(g.nodes.len()))
         g.nodes.push(x)
 
-    for _ in 0..<4 * g.nodes.len() do g.new_counter()
+    for _ in 0..<TALLIES * g.nodes.len() do g.new_counter()
     for i in 0..<holes.len() do g.counts[counter(i, Tally.Open)] = 1
     for n in holes.len()..<g.nodes.len() do g.count_open(n)
 
@@ -194,7 +193,7 @@ impl Graph
     private node_in(*self, part: Expr, n: usize)
         if !has_node(part) then return
 
-        for tally in [Tally.Open, Tally.Divided, Tally.Shared] do self.counted_in(counter(self.node(part), tally), counter(n, tally))
+        for tally in [Tally.Open, Tally.Divided, Tally.Loose] do self.counted_in(counter(self.node(part), tally), counter(n, tally))
 
     // Counts a part in `whole` if it has holes to fill.
     private open_in(*self, part: Expr, whole: usize)
@@ -202,11 +201,10 @@ impl Graph
 
     private node(*self, part: Expr) -> usize = usize(self.at.get(address(part)).unwrap())
 
-    // The counter of the holes that a number in front of this is in front of.
-    private plain(*self, part: Expr) -> usize
-        val at = self.node(part)
-
-        counter(at, if at < self.holes then Tally.Open else Tally.Plain)
+    // Counts in a node that `part`, of it or the node itself, has a number other than 1 in front.
+    private numbered_in(*self, part: Expr, n: usize)
+        if hole_symbol(part) then self.open_in(part, counter(n, Tally.Divided))
+        elif has_factors(part) then self.open_in(part, counter(n, Tally.Loose))
 
     // Sets the counters of a node, those of its parts being set.
     private count_open(*self, n: usize)
@@ -218,7 +216,7 @@ impl Graph
                     self.node_in(t.body, n)
                     self.open_in(t.body, others)
 
-                    if has_node(t.body) && !is_int(t.coef, 1) then self.counted_in(self.plain(t.body), counter(n, Tally.Divided))
+                    if !is_int(t.coef, 1) then self.numbered_in(t.body, n)
 
                 self.count_others(others, n)
             Prod(p) ->
@@ -233,10 +231,12 @@ impl Graph
 
                     self.counted_in(factor, others)
 
-                    if hole_symbol(f.base) && number_of(f.exp).is_some()
-                        self.counted_in(self.plain(f.base), counter(n, if is_literal(f.exp, 1) then Tally.Plain else Tally.Divided))
+                    if hole_symbol(f.base) && number_of(f.exp).is_some() && !is_literal(f.exp, 1)
+                        self.open_in(f.base, counter(n, Tally.Divided))
 
-                if !is_int(p.coef, 1) then self.counted_in(counter(n, Tally.Plain), counter(n, Tally.Divided))
+                // One factor to the power 1 is what the number is in front of.
+                if !is_int(p.coef, 1)
+                    self.numbered_in(if p.factors.len() == 1 && is_literal(p.factors[0].exp, 1) then p.factors[0].base else self.nodes[n], n)
 
                 self.count_others(others, n)
             Call(p) ->
@@ -251,8 +251,13 @@ impl Graph
     // Makes the counter of the parts of a node with holes to fill that of those but one, and counts it if there are any.
     private count_others(*self, others: usize, n: usize)
         self.counts[others] = self.counts[others] - 1
-        self.counted_in(others, counter(n, Tally.Shared))
+        self.counted_in(others, counter(n, Tally.Loose))
 end Graph
+
+// Whether `e` is a product of two factors or more.
+private has_factors(e: Expr) -> bool = e match
+    Prod(p) -> p.factors.len() > 1
+    _ -> false
 
 // A term or factor of a pattern, with its sources. What a term has in front is `front`.
 private struct Side
@@ -266,7 +271,7 @@ private enum Group
     Ready
     Exact
     Divided
-    Shared
+    Loose
 
     // A hole, or the reciprocal of one in a product, which has no turn among these.
     Bare
@@ -275,7 +280,7 @@ private rank(g: Group) -> usize = g match
     Group.Ready -> 0
     Group.Exact -> 1
     Group.Divided -> 2
-    Group.Shared -> 3
+    Group.Loose -> 3
     Group.Bare -> 4
 
 // The parts of an open sum or product, in the order written, and how far it has got.
@@ -427,8 +432,8 @@ impl Planner
 
                 if self.counts[up] == 0 then work.push(up)
 
-            if c / 4 < self.watched.len()
-                for t in self.watched[c / 4] do self.regroup(t.s, t.i)
+            if c / TALLIES < self.watched.len()
+                for t in self.watched[c / TALLIES] do self.regroup(t.s, t.i)
 
     // The register of what `e` builds, its holes all being filled. What no register has yet is built.
     private filled(*self, e: Expr) -> int
@@ -623,13 +628,12 @@ impl Planner
         val of_hole = hole_symbol(side.base)
 
         if of_hole && (is_literal(side.exp, 1) || is_literal(side.exp, -1)) then return Group.Bare
-        if self.has(side.base, Tally.Shared) || self.has(side.exp, Tally.Shared) then return Group.Shared
+        if !is_int(side.front.k, 1) && has_factors(side.base) then return Group.Loose
+        if self.has(side.base, Tally.Loose) || self.has(side.exp, Tally.Loose) then return Group.Loose
 
-        // A number in front of a term is in front of each factor that is a hole.
-        val in_front = !is_int(side.front.k, 1) && self.has(side.base, Tally.Plain)
         val power = of_hole && number_of(side.exp).is_some()
 
-        if in_front || power || self.has(side.base, Tally.Divided) || self.has(side.exp, Tally.Divided) then Group.Divided else Group.Exact
+        if power || self.has(side.base, Tally.Divided) || self.has(side.exp, Tally.Divided) then Group.Divided else Group.Exact
 
     // The part whose turn is next, which is then over.
     private next_turn(*self, s: &Sharing) -> Option[usize]
