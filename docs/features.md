@@ -84,6 +84,10 @@ the questions it does not name.
 | 2: not for 0 | product 3: a sum leaves the undefined parts | product 2: a number multiplies |
 | 3: 0 removes what is defined | product 3: a coefficient of 0 removes | product 3: a coefficient of 0 keeps |
 | 4: like signs add | product 4: literal integer exponents | product 4: exponents of unlike sign |
+| 4: known integers that are positive multiples add | product 4: known integer exponents add | product 4: known integer exponents stay apart |
+| 4: both exponents 0 | product 4: known integer exponents add | product 4: known integer exponents stay apart |
+| 4: a power not known to be an integer one is a base | product 4: equal powers | product 4: powers not known to be integer ones |
+| 4: equal factors are always one power | generated trees: no product has a factor twice | product 4: powers not known to be integer ones |
 | 4: nonzero base | product 4: any literal integer exponents | product 4: exponents that are not literal |
 | 4: positive base | product 4: any exponents add | product 4: exponents that are not literal |
 | 4: one base only | product 4: literal integer exponents | product 4: different bases never combine |
@@ -108,6 +112,7 @@ the questions it does not name.
 | of a sum or product, those of all | product 3: a sum leaves | the same: a defined term leaves none |
 | of a power to 0 or more, its base's | product 3: a part is kept once | product 3: a coefficient of 0 removes |
 | of a negative power, the power to -1 | product 3: a part is kept once | product 3: a coefficient of 0 removes |
+| of a known integer power, what its multiples share | product 3: a power to a known integer | the same: an exponent not known to be an integer |
 | of a positive base, its exponent's | product 3: a positive base | the same: a negative and a nonnegative base |
 | any other power, and a call | product 3: a coefficient of 0 keeps | product 3: a coefficient of 0 removes |
 | each once | product 3: a part is kept once | product 3: a sum leaves, two that differ |
@@ -197,7 +202,7 @@ the questions it does not name.
 
 | Feature | Positive | Negative |
 |---|---|---|
-| each row of the table, in every grouping | any grouping: nine tests | different operands do not come to the same |
+| each row of the table, in every grouping | any grouping: thirteen tests | different operands do not come to the same |
 | generated sums and products | generated sums; generated products | the values are compared, so a rule that merged too much fails |
 | generated trees, nested | generated trees: any order and any grouping; built again; the value | the same: a rule that merged too much changes a value |
 | generated: what is known | generated trees: what is known is never false | the same: no two answers contradict each other |
@@ -297,10 +302,10 @@ that the expression and the pattern are unchanged. So each is a negative test of
 
 ## Features against each other
 
-`pairs_sums_tests.sysl`, `pairs_powers_tests.sysl`, `pairs_known_tests.sysl`, `pairs_uses_tests.sysl` and
-`pairs_generated_tests.sysl`. [`interactions.md`](interactions.md) has a row for every pair of features, and each
-test is named by the first column of its row. Beside most cases is the nearest one in which one of the two rules
-must not apply.
+`pairs_sums_tests.sysl`, `pairs_powers_tests.sysl`, `pairs_known_tests.sysl`, `pairs_uses_tests.sysl`,
+`pairs_equal_tests.sysl` and `pairs_generated_tests.sysl`. [`interactions.md`](interactions.md) has a row for every
+pair of features, and each test is named by the first column of its row. Beside most cases is the nearest one in
+which one of the two rules must not apply.
 
 ## The store
 

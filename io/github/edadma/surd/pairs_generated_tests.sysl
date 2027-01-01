@@ -250,7 +250,7 @@ private is_in(e: Expr, set: NumberSet) -> bool = set match
     NumberSet.PositiveInteger -> known_integer(e) && known_positive(e)
 
 // Whether substituting in a tree gives the very structure that building the replaced tree does. Its value is
-// always the same, but five things have more than one form, and which is reached depends on what was known when:
+// always the same, but four things have more than one form, and which is reached depends on what was known when:
 //
 // - The root of a power is one power where its base is positive, and a number or product put in for that base
 //   later does not go through the two. So a power not to a literal integer is only of a symbol, a number, a
@@ -258,7 +258,6 @@ private is_in(e: Expr, set: NumberSet) -> bool = set match
 // - What is 1 wherever it is defined is `(1/z)^0`, or `b^(0/z)` for a positive `b`. So a power to 0 is only of
 //   what is known to be defined.
 // - `1^(1/z + 1/2)` is `1^(1/z)*1^(1/2)`, whose second factor is `1`. So `1` is only to what is defined.
-// - `x^y*x^y` is two factors that stay, and `(x^y)^2` is one. So neither result has a factor twice.
 // - `(x^(-1)*x^(-1))^(-1)` is `(x^(-2))^(-1)`, and `(x^(-1))^(-1)` twice is `(x^(-1))^(-2)`. So a product to a
 //   negative integer is known to be defined.
 private roots_are_plain(s: &Store, t: &Tree) -> bool = *t match
@@ -310,9 +309,19 @@ private has_factor_twice(e: Expr) -> bool = e match
         false
     _ -> false
 
-// Whether two results are the same, as far as it can be asked of them.
-private one_form(a: Expr, b: Expr) -> bool =
-    same(a, b) && shape(a) == shape(b) || has_factor_twice(a) || has_factor_twice(b)
+// Equal factors are always one power.
+private wrong_factors(t: &Tree) -> Option[string]
+    val s = new_store()
+    val e = built(s, t) match
+        Ok(e) -> e
+        Err(_) -> return None
+
+    if has_factor_twice(e) then Some(text(e) + " has a factor twice") else None
+
+@test("generated trees: no product has a factor twice")
+generated_factors() = tries(0xd1b54a32d192ed03, 1500, wrong_factors)
+
+private one_form(a: Expr, b: Expr) -> bool = same(a, b) && shape(a) == shape(b)
 
 private is_plain_for(s: &Store, t: &Tree, name: string, v: string) -> bool =
     roots_are_plain(s, t) && roots_are_plain(s, swapped(t, name, read(v)))
@@ -335,7 +344,7 @@ generated_substitution()
     var m = maker(0x9e3779b97f4a7c15)
     var compared = 0
 
-    for _ in 0..<1500 * SCALE
+    for _ in 0..<2000 * SCALE
         val s = new_store()
         val t = a_tree(&m)
         val name = tree_text(m.pool[0])
@@ -346,7 +355,8 @@ generated_substitution()
 
         if is_plain_for(s, t, name, v) && built(s, swapped(t, name, read(v))) is Ok(_) then compared += 1
 
-    assert(compared * 4 > 1500 * SCALE * 3, s"only $compared compared")
+    // The rest have one of the four shapes, and only their value is compared.
+    assert(compared * 10 > 2000 * SCALE * 7, s"only $compared compared")
 
 // `x` and `y` in either order, for values that hold neither.
 private wrong_two(t: &Tree, v: string, w: string) -> Option[string]
@@ -404,7 +414,6 @@ subst_two_forms()
     two_forms("(b^2)^(1/2)", "b", "2*b", "[2; b^1]", "[1; [4; b^2]^1/2]")
     two_forms("(0*a^(1/z))^0", "a", "b", "[1; b^[0; z^-1]]", "[1; [1; z^-1]^0]")
     two_forms("b^(1/z)*b^(1/2)", "b", "1", "[1; 1^{1/2; 1 [1; z^-1]}]", "[1; 1^[1; z^-1]]")
-    two_forms("(x + y^z)*(x + y^z)", "x", "0", "[1; [1; y^z]^2]", "[1; y^z, y^z]")
     two_forms("(x^(-1)*y^(-1))^(-1)", "y", "x", "[1; [1; x^-1]^-2]", "[1; [1; x^-2]^-1]")
 
 private sign(c: int) -> int = if c < 0 then -1 elif c > 0 then 1 else 0

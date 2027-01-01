@@ -87,7 +87,7 @@ impl Store
 end Store
 
 // The base and exponent of a power, if that is what an expression is.
-private nested_power(e: Expr) -> Option[Factor] = e match
+private[surd] nested_power(e: Expr) -> Option[Factor] = e match
     Prod(p) -> if p.factors.len() == 1 && is_int(p.coef, 1) then Some(p.factors[0]) else None
     _ -> None
 

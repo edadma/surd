@@ -82,8 +82,8 @@ is written in the case. "Too large" and "division by zero" are refusals.
 | P8 | `x*x^(-1)*x` | `x^2*x^(-1)` | edge products: one thing many ways |
 | P9 | `x*x^(-1)*x^(-1)` | `x*x^(-2)` | edge products: one thing many ways |
 | P10 | `a^2*a^(-5)`; `a*a^(-1)` | `a^(-3)`; `1` | edge products: a base just known |
-| P11 | `a^(1/2)*a^(1/2)` | stays, two equal factors | edge products: a base just known |
-| P12 | `x^(1/2)*x^(1/2)*x^(1/2)` | stays, three equal factors | edge products: one thing many ways |
+| P11 | `a^(1/2)*a^(1/2)` | `(a^(1/2))^2` | edge products: a base just known |
+| P12 | `x^(1/2)*x^(1/2)*x^(1/2)`; `(1/x)^0*(1/x)^0` | `(x^(1/2))^3`; `(x^(-1))^0` | edge products: one thing many ways |
 | P13 | `0*x^(1/2)*x^(1/2)` | `0*x^(1/2)` | edge products: 0 times what is |
 | P14 | `a^i*a`; `b^i*b` | stays; `b^(i + 1)` | edge products: a base just known |
 | P15 | `b^MAX*b`; `x^MAX*x`; `x^MIN*x^(-1)` | exponents `9223372036854775808` twice, `-9223372036854775809` | edge products: exponents on both |
@@ -98,6 +98,20 @@ is written in the case. "Too large" and "division by zero" are refusals.
 | P24 | `1*(x + 1)`; `-1*(x + 1)`; `1/2*(2*x + 2)` | `x + 1`; `-x - 1`; `x + 1` | edge products: a number and a sum alone |
 | P25 | `x^(1/2)*x*x`; `x*x^(5/2)`; `x^(-1)*x^(1/2)*x^2` | `x^2*x^(1/2)`; `x^(5/2)*x`; `x^2*x^(1/2)*x^(-1)`: what stays apart is still in order | edge order: factors of one base that stay |
 | P26 | any three of 35 operands, each at the edge of a rule, added or multiplied | one result, in every order and grouping, with the value of what was written | edge grouping: any three (both) |
+| P27 | `((x^y)^z)*((x^y)^z)`; `((x^y)^z)^2*x^y*(x^y)^z*x^y` | `((x^y)^z)^2`; `(x^y)^2*((x^y)^z)^3` | edge products: equal powers of powers |
+| P28 | `(x^y)^i*(x^y)^i`; `x^y*(x^y)^i`; `(x^y)^2*(x^y)^i` | `(x^y)^(2*i)`; stays; stays | edge products: equal powers of powers |
+| P29 | `(x^(-1))^i*(x^(-1))^(2*i)`; `(x^(-1))^(-1)*(x^(-1))^(-1)`; `(x^i)^(-1)*(x^i)^(-1)*x^i` | `(x^(-1))^(3*i)`; `(x^(-1))^(-2)`; `x^i*(x^i)^(-2)` | edge products: equal powers of powers |
+| P30 | `(x^2)^(1/2)` and `(x^i)^(1/2)`, each twice | `((x^2)^(1/2))^2`; `((x^i)^(1/2))^2` | edge products: equal powers of powers |
+| P31 | `0^x*0^x`; `0^n*0^n`; `(-1)^(1/2)` four times; `(-8)^(1/3)` three times | `(0^x)^2`; `0^(2*n)`; `((-1)^(1/2))^4`; `((-8)^(1/3))^3` | edge products: equal powers of numbers |
+| P32 | `4^(1/2)*4^(1/2)`; `1^(1/x)*1^(1/x)` | `4`; `1^(2*x^(-1))`: the base is positive | edge products: equal powers of numbers |
+| P33 | `(3*y^z)*(-5*y^z)`; `(-x)^y*(-x)^y`; `(2*x)^i*(2*x)^i*x`; `(2*x)^(3/2)` twice | `-15*(y^z)^2`; `((-x)^y)^2`; `x*(2*x)^(2*i)`; `((2*x)^(3/2))^2` | edge products: equal powers of numbers |
+| P34 | `x^(1/3)` three times; `x^(2/3*i)` twice; `x^(1/2*i)*x^(1/2*i)*x^i` | `(x^(1/3))^3`; `(x^(2/3*i))^2`; `x^i*(x^(1/2*i))^2` | edge products: equal powers whose exponents |
+| P35 | `x^(1/y)*x^(1/y)`; `x^(0/y)*x^(0/y)` | `(x^(y^(-1)))^2`; `(x^(0*y^(-1)))^2` | edge products: equal powers whose exponents |
+| P36 | `(y^z)^0*(y^z)^0`; `(y^z)^0*y^z*(y^z)^2`; `(x^i)^0*x^i*(x^i)^0` | `(y^z)^0`; `(y^z)^3*(y^z)^0`; `x^i*(x^i)^0` | edge products: equal powers whose exponents |
+| P37 | `x^(i - j)*x^(j - i)`; `x^(-i - j)*x^(-3*i - 3*j)`; `x^(i*j + i)*x^(2*i + 2*i*j)` | stays; `x^(-4*i - 4*j)`; `x^(3*i*j + 3*i)` | edge products: equal powers whose exponents |
+| P38 | `(y^z)^MAX*y^z`; `x^(MAX*i)*x^i` | `9223372036854775808` times | edge products: equal powers taken more |
+| P39 | `y^z` 20000 times, at once and one at a time | `(y^z)^20000` | edge size: one power many times |
+| P40 | `x` to 5000 different symbols, each twice, shuffled; the symbols integers, then real | each `x^(2*v)`; each `(x^v)^2` | edge size: many different powers |
 
 ## The number of a sum
 
@@ -133,6 +147,7 @@ is written in the case. "Too large" and "division by zero" are refusals.
 | U10 | `0*0^(1/2)`; `0*0^x`; `0*(-2)^i`; `0*(-2)^(1/2)` | stays; stays; `0`; stays | edge products: 0 times things; edge products: 0 times what is |
 | U11 | `(0*x^(-1))^2`; `^1`; `^0`; `^(-1)`; `^(-1/2)` | `0*x^(-1)`; `0*x^(-1)`; `(x^(-1))^0`; division by zero; stays | edge powers: of 0 times |
 | U12 | `0*x^n` | stays: not in the list of what is known defined | edge products: 0 times what is |
+| U13 | `0*x^(MIN*i)`; `0*x^(9223372036854775808*i)*x^(2*i)` | `0*x^(-i)`; `0*x^i` | edge products: equal powers taken more |
 
 ## Powers
 

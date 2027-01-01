@@ -364,7 +364,7 @@ three_nested_before_whole_part()
 @test("three rules: powers of a square combine, and what they make combines again")
 three_squares()
     pair("(u^2)^(1/2)*u^3*(u^2)^(1/2)", "u^5", "[1; u^5]")
-    pair("(x^2)^(1/2)*x^3*(x^2)^(1/2)", "x^3*(x^2)^(1/2)*(x^2)^(1/2)", "[1; x^3, [1; x^2]^1/2, [1; x^2]^1/2]")
+    pair("(x^2)^(1/2)*x^3*(x^2)^(1/2)", "x^3*((x^2)^(1/2))^2", "[1; x^3, [1; [1; x^2]^1/2]^2]")
 
 @test("three rules: a whole part split off, combined, and multiplied by 0")
 three_whole_part_zero() = pair("0*(2^(1/x - 1/2)*2^(-1/x))", "0*x^(-1)", "[0; x^-1]")
