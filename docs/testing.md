@@ -8,7 +8,7 @@ every piece of work goes through three steps to meet it.
 ## 1. Every nameable feature has a test
 
 If a feature can be named, however small, it has a unit test of its own that fails without it.
-[`features.md`](features.md) lists every feature beside the tests that cover it. A feature with no test is
+`features.md` lists every feature beside the tests that cover it. A feature with no test is
 not finished, and a rule in a specification counts as a feature.
 
 ## 2. Edge cases

@@ -147,17 +147,17 @@ write(sin(1.0))       // 0.8414709848078965
 write(subst(e, x, 0)) // 0
 ```
 
-**Construction puts an expression in canonical form, by storage and not by search.** A sum is a map
-from terms to coefficients plus a constant; a commutative product is a map from bases to exponents.
-Flattening, ordering, numeric folding and collecting like terms follow from the storage. Only laws
-that the expression's domain declares are used, so a matrix product keeps its order.
+**The machine knows no mathematics (decided).** To it an expression is a function applied to arguments, whether the
+function is `+`, `sin` or one of the program's own. What it means, and which forms are equal, is for the domain.
 
-Canonical form never expands, factors, or applies an identity: `(x + 1)^2` stays as written.
+**Each domain's own code, written in Surd, puts its expressions in a standard form as they are built.** `Real` folds
+numbers, collects like terms and orders them, which is why `3 + x + 4` is `x + 7`. A matrix domain's code keeps a product in
+order. A domain that says nothing has expressions that stay as written.
+
+`Real`'s standard form never expands, factors, or applies an identity: `(x + 1)^2` stays as written.
 
 It also never assumes what is not known. `x/x` becomes `1` only if `x` is known to be nonzero;
 otherwise it stays as written, and `cancel(x/x)` gives `1 given x != 0` (section 6). In a field of rational functions the generator `t` is not an unknown number, and there `t/t` is `1`.
-
-The exact rules are in [`expressions.md`](expressions.md).
 
 **Quoting holds an expression as written.** `'(1 + 1)`, `'(diff(x^2, x))` and `'(x > 0)` are
 expressions that have not been evaluated; `eval` evaluates one. A quote is how an inequality becomes
@@ -192,8 +192,8 @@ A fault is not a failure, so `|` does not recover from one and a search never si
 Whether a program runs must not depend on how clever this version of Surd is, so the procedure is
 fixed, and it does not search:
 
-1. Turn the comparison into a membership: `a > b` asks whether `a - b` is in `Positive`; `a == b`
-   asks whether `a - b` is in `{0}`.
+1. The domain turns the comparison into a membership. In one with an order and subtraction, `a > b` asks whether `a - b`
+   is in `Positive`, and `a == b` whether `a - b` is in `{0}`. That is Surd code, which another domain may replace.
 2. Work out a set for the expression, from the leaves up, using the *facts* sets declare.
 3. If that set lies inside the target, the answer is yes. If it is disjoint from it, no. Otherwise
    it is undecided.
@@ -501,7 +501,7 @@ associativity and commutativity can have an enormous number of answers, and is l
 Matching modulo associativity and commutativity is NP-complete, so it is kept away from ordinary
 arithmetic:
 
-- **No search:** folding and collecting terms happen in storage (section 5).
+- **No search:** folding and collecting terms are done by the domain's own code (section 5), not by rules that are searched.
 - **Search only for structured patterns** such as `sin(?a)^2 + cos(?a)^2`. Fixed parts are matched
   first, then the parts with fewest candidates. The search grows mainly with the pattern, which is
   small, and candidates are looked up by head.
@@ -721,13 +721,15 @@ Simplifying is a search over forms with a chosen measure. Nothing about it is bu
 | In the language | In libraries, written in Surd |
 |---|---|
 | evaluation, generators, backtracking, faults | `diff`, `solve`, `integrate`, `limit` |
-| symbols, expressions, canonical form, quoting | `simplify`, `expand`, `factor` |
+| symbols, expressions, quoting | standard forms; `simplify`, `expand`, `factor` |
 | matching, unification, relations | strategies, rule sets, cost measures |
 | sets, facts, the deciding procedure | intervals and richer facts |
-| structures, domains, embeddings | polynomials, matrices, quotients, finite fields |
+| structures, domains, embeddings, as mechanisms | `Integer`, `Real` and the rest; polynomials, matrices, quotients, finite fields |
 | big integers, rationals, machine numbers | Gröbner bases, equality saturation |
 
 ## 15. Implementation (proposed)
+
+[`implementation.md`](implementation.md) has the detailed design.
 
 - **Surd is written in sysl (decided),** all of it: front end, machine and the core's data. The
   machine copies dynamic values constantly, so it needs them held inline; and expressions are shared
@@ -777,11 +779,7 @@ basic equation solver and the well-known functions, and little else.
 **`simplify`, `diff` and `solve` are written in Surd.** That is the test of the design: where one of them is
 awkward to write, the language is what changes.
 
-The order:
-
-1. Building expressions, and matching them, in sysl.
-2. The language itself: parser, evaluator, and a prompt.
-3. The well-known functions, then `diff`, `expand`, `simplify` and `solve`, in Surd.
+The order is in [`implementation.md`](implementation.md), which starts from FunL's machine.
 
 Domains defined by the program come straight after, since they are the reason for Surd, and by then the ground
 under them will have been tested.
