@@ -261,7 +261,7 @@ that the expression and the pattern are unchanged. So each is a negative test of
 | `exact_root` | taking out: an exact root | the same: one above and one below a power |
 | a product pattern matches only a product | product: a product pattern | the same: one of each other kind |
 | the pieces of a product | product: the pieces are | the same |
-| two factors that are the same | product: two factors that are the same | the same: no answer twice |
+| two factors that are the same are one piece | product: two factors that are the same | the same: they are not two pieces |
 | the number in front of a product | product: the number in front | the same: sign, fraction, and nothing to take it |
 | fixed parts of a product | product: fixed parts | the same: another exponent, and nothing left |
 | filled parts of a product, and their numbers | product: a part filled; the numbers of filled parts | the same: 1, and numbers that do not divide |

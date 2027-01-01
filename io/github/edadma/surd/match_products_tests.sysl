@@ -28,14 +28,15 @@ pieces_of_a_product()
     answers(s, "?u * ?v", "3*x*(y + 2*z)",
             ["u = 3; v = x*(y + 2*z)", "u = x; v = 3*y + 6*z", "u = y + 2*z; v = 3*x"])
 
-@test("product: two factors that are the same give an answer once")
+@test("product: two factors that are the same are one power, and one piece")
 twice_the_same()
     val s = new_store()
 
-    answers(s, "?u * ?v", "x^n*x^n", ["u = x^n; v = x^n"])
-    answers(s, "?u * ?v", "x^n*y*x^n", ["u = x^n; v = x^n*y", "u = y; v = x^n*x^n"])
-    answers(s, "?u * ?b^(?n: Integer) * ?v", "x^n*y*x^n", ["u = x^n; b = x; n = n; v = y", "u = y; b = x; n = n; v = x^n"])
-    answers(s, "?a^?n * ?b^?m", "x^n*x^n", ["a = x; n = n; b = x; m = n"])
+    no_match(s, "?u * ?v", "x^n*x^n")
+    no_match(s, "?a^?n * ?b^?m", "x^n*x^n")
+    answers(s, "?u * ?v", "x^n*y*x^n", ["u = x^(2*n); v = y", "u = y; v = x^(2*n)"])
+    answers(s, "?u * ?u", "y^z*y^z", ["u = y^z"])
+    no_match(s, "?u * ?v", "y^z*y^z")
 
 @test("product: the number in front is taken out of the coefficient first")
 number_of_a_product()

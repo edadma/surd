@@ -33,11 +33,6 @@ private struct Pile
     // The numbers of the fixed parts of a product that are still to be taken out of the coefficient.
     owed: Number
 
-    // Whether a factor is the same as the one before it, which is not taken either. `x^n * x^n` has two such, and to take
-    // the second would give every answer again that the first gave.
-    tried_before(self, i: usize) -> bool =
-        i > 0 && !self.taken[i - 1] && order_factors(self.factors[i - 1], self.factors[i]) == 0
-
 // What to put back when a choice moves on.
 private enum Undo
     Piece(pile: int, i: usize)
@@ -502,7 +497,7 @@ impl Match
         val p = self.piles[usize(pile)]
 
         for i in self.way..<p.factors.len()
-            if p.taken[i] || p.tried_before(i) then continue
+            if p.taken[i] then continue
 
             self.try_way(i)?
 
@@ -639,7 +634,7 @@ impl Match
         val p = self.piles[usize(pile)]
 
         for way in self.way..(p.factors.len())
-            if if way == 0 then !p.has_number else p.taken[way - 1] || p.tried_before(way - 1) then continue
+            if if way == 0 then !p.has_number else p.taken[way - 1] then continue
 
             self.try_way(way)?
 
