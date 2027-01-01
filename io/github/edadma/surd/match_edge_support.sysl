@@ -1,0 +1,35 @@
+module io.github.edadma.surd
+@tests
+
+// What the tests of edge cases of matching share.
+
+// None of these expressions matches as a whole, and none is refused.
+none_match(s: &Store, p: string, es: []const string)
+    for e in es do no_match(s, p, e)
+
+// No part of any of these expressions matches, and none is refused.
+no_part(s: &Store, p: string, es: []const string)
+    for e in es do part_answers(s, p, e, [])
+
+// Each of these expressions matches as a whole in one way only.
+each_matches(s: &Store, p: string, cases: []const (string, string))
+    for (e, answer) in cases do answers(s, p, e, [answer])
+
+// A part of each of these expressions matches, in one way only.
+each_part(s: &Store, p: string, cases: []const (string, string))
+    for (e, answer) in cases do part_answers(s, p, e, [answer])
+
+// The next answer is refused with exactly this.
+refused_next(m: &Match, message: string, what: string) = m.next() match
+    Ok(Some(a)) -> panic(what + " is not refused, but is " + answer_text(a))
+    Ok(None) -> panic(what + " is not refused, but there is none")
+    Err(e) -> assert_eq(e.describe(), message, what)
+
+// The next answer is this one.
+next_is(m: &Match, expected: string) = next_answer(m, expected) match
+    Some(a) -> assert_eq(answer_text(a), expected)
+    None -> panic("there is no " + expected)
+
+// There are no more answers, however often one is asked for.
+no_more(m: &Match, what: string)
+    for _ in 0..<3 do assert(next_answer(m, "after the last, of " + what).is_none(), what)

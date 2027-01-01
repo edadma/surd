@@ -1,0 +1,227 @@
+module io.github.edadma.surd
+@tests
+
+import sysl.buf.{Buf, buf}
+
+// Patterns at the edge of their rules: a hole alone, no holes, holes used many times, and awkward names.
+
+@test("match edge: a hole alone matches anything, once")
+edge_hole_alone()
+    val s = new_store()
+
+    for e in ["0", "1", "-1", "-5/3", "1180591620717411303424", "x", "x - 3", "-2*x*y", "f(x)", "f()", "x^(-1)", "0*x^(-1)",
+              "x^y", "log(x)"]
+        answers(s, "?a", e, ["a = " + e])
+        part_answers(s, "?a", e, ["a = " + e])
+
+@test("match edge: a pattern with no holes matches only what it is")
+no_holes()
+    val s = new_store()
+
+    answers(s, "x", "x", [""])
+    none_match(s, "x", ["y", "-x", "x^2", "f(x)", "x + 1", "2*x", "xx"])
+    assert(next_answer(pattern(s, "x").matches(set_symbol(s, "x", NumberSet.Positive)), "another set").is_none())
+
+    for (p, others) in [("0", ["1", "-1", "0*x^(-1)", "x"]), ("1", ["0", "-1", "2", "1/2"]), ("-7/2", ["7/2", "-7", "-2/7", "-7/3"]),
+                        ("18446744073709551616", ["18446744073709551615", "18446744073709551617", "-18446744073709551616", "0"]),
+                        ("1/18446744073709551616", ["18446744073709551616", "1/18446744073709551617", "-1/18446744073709551616", "1"])]
+        answers(s, p, p, [""])
+        none_match(s, p, others)
+
+@test("match edge: a fixed sum or product must all be there, and nothing else")
+fixed_whole()
+    val s = new_store()
+
+    answers(s, "x + 3*y - 2", "3*y - 2 + x", [""])
+    none_match(s, "x + 3*y - 2", ["x + 3*y", "x - 2", "3*y - 2", "x + 3*y - 2 + z", "x + 3*y + 2", "x + 3*y - 3", "x + 2*y - 2",
+                                  "x - 3*y - 2", "2*x + 6*y - 4", "-x - 3*y + 2", "x"])
+    answers(s, "2*x*y^2", "y^2*x*2", [""])
+    none_match(s, "2*x*y^2", ["x*y^2", "4*x*y^2", "2*x*y", "2*x*y^3", "2*x*y^2*z", "-2*x*y^2", "2*x", "2*y^2", "1/2*x*y^2", "2"])
+
+@test("match edge: a call matches one with as many arguments")
+argument_counts()
+    val s = new_store()
+
+    answers(s, "f()", "f()", [""])
+    none_match(s, "f()", ["g()", "f(x)", "f"])
+    each_matches(s, "f(?a, ?b)", [("f(x, y)", "a = x; b = y"), ("f(y, x)", "a = y; b = x"), ("f(0, 0)", "a = 0; b = 0")])
+    none_match(s, "f(?a, ?b)", ["f()", "f(x)", "f(x, y, z)", "g(x, y)"])
+    each_matches(s, "?f(?a)", [("g(x)", "f is g; a = x"), ("sin(0)", "f is sin; a = 0")])
+    none_match(s, "?f(?a)", ["g()", "g(x, 3)", "g", "g(x)^2"])
+
+@test("match edge: a hole or a function hole used three times")
+used_three_times()
+    val s = new_store()
+
+    answers(s, "h(?f(x), ?f(y), ?f(z))", "h(g(x), g(y), g(z))", ["f is g"])
+    none_match(s, "h(?f(x), ?f(y), ?f(z))", ["h(f(x), g(y), g(z))", "h(g(x), f(y), g(z))", "h(g(x), g(y), f(z))", "h(g(x), g(y), gg(z))"])
+    answers(s, "f(?a, ?a, ?a)", "f(x, x, x)", ["a = x"])
+    none_match(s, "f(?a, ?a, ?a)", ["f(y, x, x)", "f(x, y, x)", "f(x, x, y)"])
+    answers(s, "f(?a, f(?a, f(?a, ?a)))", "f(x, f(x, f(x, x)))", ["a = x"])
+    none_match(s, "f(?a, f(?a, f(?a, ?a)))", ["f(x, f(x, f(x, y)))", "f(x, f(x, f(y, x)))", "f(y, f(x, f(x, x)))", "f(x, f(x, x))"])
+
+@test("match edge: a hole used twice is the same structure both times")
+edge_same_structure()
+    val s = new_store()
+    val p = pattern(s, "f(?a, ?a)")
+    val x = expr(s, "x")
+    val other = set_symbol(s, "x", NumberSet.Positive)
+
+    assert(next_answer(p.matches(call_of(s, "f", [x, other])), "two sets").is_none())
+    assert(next_answer(p.matches(call_of(s, "f", [other, x])), "two sets").is_none())
+    each_matches(s, "f(?a, ?a)", [("f(2^64, 2^64)", "a = 18446744073709551616"), ("f(y*x, x*y)", "a = x*y"), ("f(1/3, 2/6)", "a = 1/3")])
+    none_match(s, "f(?a, ?a)", ["f(2^64, 2^64 + 1)", "f(-1, 1)", "f(x^2*x^(-1), x)", "f(0, 0*x^(-1))", "f(x, -x)", "f(f(x), f(y))"])
+
+@test("match edge: of the holes a pattern loses, the one written first is named")
+lost_holes()
+    val s = new_store()
+
+    for (p, name) in [("?a - ?a", "a"), ("0*?a", "a"), ("?a^0", "a"), ("0*(?b + ?a)", "b"), ("0*(?a + ?b)", "a"), ("?a - ?a + ?b", "a"),
+                      ("?b + ?a - ?a", "a"), ("?a*(?b - ?b)", "a"), ("f(?a, ?b - ?b)", "b"), ("1^?a", "a"), ("x + 0*?c", "c")]
+        refuses_pattern(s, p, "the pattern does not depend on ?" + name)
+
+    each_matches(s, "?a - ?a + ?a", [("7", "a = 7"), ("x + y", "a = x + y")])
+    each_matches(s, "f(?a, ?a - ?a)", [("f(x, 0)", "a = x")])
+
+    // What is left is one hole by itself, written before, between or after those that are lost.
+    for (p, name) in [("?c + ?a + ?b - ?a - ?b", "a"), ("?a + ?c + ?b - ?a - ?b", "a"), ("?a + ?b + ?c - ?a - ?b", "a"), ("?b - ?a*0", "a"),
+                      ("?c*?a^0*?b^0", "a"), ("7 + ?a - ?a", "a")]
+        refuses_pattern(s, p, "the pattern does not depend on ?" + name)
+
+@test("match edge: a hole that is left with the number 0 in front")
+kept_with_zero()
+    val s = new_store()
+
+    answers(s, "1/?a - 1/?a", "0*x^(-1)", ["a = x"])
+    none_match(s, "1/?a - 1/?a", ["x^(-1)", "0", "2*x^(-1)", "-x^(-1)", "0*f(x)"])
+
+@test("match edge: one name for a function and for a value, whichever is written first")
+edge_two_kinds()
+    val s = new_store()
+
+    for p in ["?f(?f)", "?f(x) + ?f", "?f + ?f(x)", "g(?f, ?a, h(?f(3)))"] do refuses_pattern(s, p, "?f stands for a function and for a value")
+
+private fixed_or_error(s: &Store, e: Expr) -> Result[&Pattern, Error]
+    var w = new_pattern(s)
+    val p = w.call("h", [w.hole("a"), w.fixed(e)])
+
+    w.finish(p)
+
+@test("match edge: only a hole may have a name that begins with ?")
+names_of_holes()
+    val s = new_store()
+    val x = expr(s, "x")
+    var deep = plus(s, times(s, real_symbol(s, "?deep"), x), expr(s, "y"))
+
+    for _ in 0..<50 do deep = plus(s, call_of(s, "f", [x, deep]), to_the(s, deep, expr(s, "y")))
+
+    for (e, name) in [(real_symbol(s, "?"), ""), (real_symbol(s, "?a"), "a"), (real_symbol(s, "??"), "?"), (deep, "deep"),
+                      (call_of(s, "?g", [x]), "g"), (call_of(s, "?", []), "")]
+        fixed_or_error(s, e) match
+            Ok(p) -> panic(text(p.expr) + " is not refused")
+            Err(why) -> assert_eq(why.describe(), "only a hole may be called ?" + name)
+
+    // Anywhere but at the front it is a name like any other.
+    for name in ["a?", "", " ?a", "¿a", "a"]
+        val e = call_of(s, "h", [expr(s, "3*y"), real_symbol(s, name)])
+        val p = fixed_or_error(s, real_symbol(s, name)).unwrap()
+
+        gives_answers_of(p, e, "a = 3*y")
+        assert(next_answer(p.matches(call_of(s, "h", [expr(s, "3*y"), x])), name).is_none())
+
+// One answer with this text, which gives back `e`, and no more.
+private gives_answers_of(p: &Pattern, e: Expr, expected: string)
+    val m = p.matches(e)
+    val a = next_answer(m, expected).expect("an answer, " + expected)
+
+    assert_eq(answer_text(a), expected)
+    assert(same(unwrapped(p.fill(a), expected), e), expected)
+    no_more(m, expected)
+
+@test("match edge: holes with names that are empty, long, not ASCII, or the beginning of another")
+awkward_names()
+    val s = new_store()
+    val long = joined(10000, "", i -> if i % 2 == 0 then "a" else "b")
+    val names = ["ab", "a", "abc", "", "α", "名", long, long + "a", "?", "a b"]
+    val values = many_symbols(s, names.len, NumberSet.Real)
+    var w = new_pattern(s)
+    var parts: Buf[Part] = buf()
+
+    for n in names do parts.push(w.hole(n))
+
+    val p = w.finish(w.call("f", parts.view())).unwrap()
+    val e = call_of(s, "f", values.view())
+    val m = p.matches(e)
+    val a = next_answer(m, "ten names").unwrap()
+
+    assert_eq(a.holes.len(), names.len)
+
+    for i in 0..<names.len
+        assert_eq(a.holes[i].name, names[i])
+        assert(same(a.value(names[i]).unwrap(), values[i]), s"the hole $i")
+
+    assert(a.value("b").is_none())
+    assert(a.value("abcd").is_none())
+    assert(same(unwrapped(p.fill(a), "ten names"), e))
+    no_more(m, "ten names")
+    each_matches(s, "f(?ab, ?a, ?ab)", [("f(x, y, x)", "ab = x; a = y")])
+    none_match(s, "f(?ab, ?a, ?ab)", ["f(x, x, y)", "f(y, x, x)"])
+
+@test("match edge: a hole that loses its place, or has no name, is refused by its name")
+awkward_names_refused()
+    val s = new_store()
+
+    for name in ["", "名", "a b"]
+        var w = new_pattern(s)
+        val a = w.hole(name)
+
+        w.finish(w.subtract(a, a)) match
+            Ok(_) -> panic("not refused")
+            Err(why) -> assert_eq(why.describe(), "the pattern does not depend on ?" + name)
+
+        var v = new_pattern(s)
+
+        v.finish(v.call_any(name, v.hole(name))) match
+            Ok(_) -> panic("not refused")
+            Err(why) -> assert_eq(why.describe(), s"?$name stands for a function and for a value")
+
+@test("match edge: a hole is not the symbol of its name")
+hole_and_symbol()
+    val s = new_store()
+
+    each_matches(s, "x + ?x", [("x + y", "x = y"), ("x + 3*z - 1", "x = 3*z - 1")])
+    none_match(s, "x + ?x", ["y + z", "2*x", "x"])
+    each_matches(s, "f(?x, x)", [("f(y, x)", "x = y"), ("f(x, x)", "x = x")])
+    none_match(s, "f(?x, x)", ["f(y, y)", "f(x, y)"])
+
+@test("match edge: a pattern is built first, so a hole added or multiplied three times is one")
+built_first()
+    val s = new_store()
+
+    each_matches(s, "?a + ?a + ?a", [("6*x", "a = 2*x"), ("3", "a = 1"), ("3*x - 9", "a = x - 3")])
+    none_match(s, "?a + ?a + ?a", ["2*x", "-3*x", "x + y + z", "0"])
+    each_matches(s, "?a*?a*?a", [("8*x^3", "a = 2*x"), ("-8*x^3", "a = -2*x")])
+    none_match(s, "?a*?a*?a", ["27", "x*y*z", "x", "9*x^3"])
+
+@test("match edge: a part whose holes are filled stands for what it builds, a 0 or a number too")
+edge_filled_parts()
+    val s = new_store()
+
+    each_matches(s, "f(?a, ?b, ?a + ?b)", [("f(x, y, x + y)", "a = x; b = y"), ("f(x, 0, x)", "a = x; b = 0"), ("f(2, 3, 5)", "a = 2; b = 3"),
+                                           ("f(x, -x, 0)", "a = x; b = -x"), ("f(x, x, 2*x)", "a = x; b = x")])
+    none_match(s, "f(?a, ?b, ?a + ?b)", ["f(x, y, x - y)", "f(x, 0, 0)", "f(2, 3, 6)", "f(x, y, x + 2*y)", "f(x, y, x + y + z)"])
+    each_matches(s, "f(?a, ?a^2, 2*?a)", [("f(-3, 9, -6)", "a = -3"), ("f(0, 0, 0)", "a = 0"), ("f(x^3, x^6, 2*x^3)", "a = x^3")])
+    none_match(s, "f(?a, ?a^2, 2*?a)", ["f(-3, 9, 6)", "f(3, 9, 3)", "f(3, 6, 6)"])
+
+@test("match edge: a filled part that builds nothing does not match, and is no refusal")
+filled_builds_nothing()
+    val s = new_store()
+
+    each_matches(s, "f(?a, 1/?a)", [("f(2, 1/2)", "a = 2"), ("f(-1, -1)", "a = -1")])
+    none_match(s, "f(?a, 1/?a)", ["f(0, 0)", "f(0, 1)", "f(2, 2)"])
+    each_matches(s, "f(?a, ?b, ?a^?b)", [("f(2, 3, 8)", "a = 2; b = 3"), ("f(0, 0, 1)", "a = 0; b = 0")])
+    none_match(s, "f(?a, ?b, ?a^?b)", ["f(0, -1, 0)", "f(2, 1180591620717411303424, x)", "f(2, 3, 9)"])
+
+    // The next way is tried after one that builds nothing.
+    answers(s, "f(?b*?a, x/?b)", "f(0*y^(-1), x*(y^(-1))^(-1))", ["b = y^(-1); a = 0"])
+    answers(s, "f(?u + ?v, ?v^(-1))", "f(x + 5, 1/5)", ["u = x; v = 5"])
