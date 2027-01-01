@@ -194,7 +194,7 @@ no_room()
     assert_eq(fill(s), 0usize)
 
 // Builds a tree with a collection before and after every step, holding only what is needed yet.
-private built_collecting(s: &Store, t: &Tree) -> Result[Expr, Error]
+built_collecting(s: &Store, t: &Tree) -> Result[Expr, Error]
     val height = s.mark()
     val made = *t match
         Plus(a, b) -> collecting(s, a, b, 0)

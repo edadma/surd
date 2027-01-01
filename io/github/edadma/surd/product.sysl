@@ -92,7 +92,8 @@ impl Store
             Ok(coef)
 
     // Combines factors with one base where that changes nothing about where they are defined. Those
-    // left as they are go to `out`; the powers made by adding exponents are the answer.
+    // left as they are go to `out`, in the order they were in where that is all of them; the powers made by
+    // adding exponents are the answer.
     private combine(*self, group: []const Factor, out: *Buf[Factor]) -> Result[Buf[Expr], Error]
         var made: Buf[Expr] = buf()
 
@@ -101,6 +102,7 @@ impl Store
             return Ok(made)
 
         val known = facts_of(group[0].base)
+        var kept: Buf[Factor] = buf()
         var all: Buf[Factor] = buf()
         var ups: Buf[Factor] = buf()
         var downs: Buf[Factor] = buf()
@@ -113,10 +115,10 @@ impl Store
             if known.positive || known.nonzero && integer_of(f.exp).is_some() then all.push(f)
             elif sign > 0 then ups.push(f)
             elif sign < 0 then downs.push(f)
-            else out.push(f)
+            else kept.push(f)
 
         for part in [all, ups, downs]
-            if part.len() == 1 then out.push(part[0])
+            if part.len() == 1 then kept.push(part[0])
             elif part.len() > 1
                 var exponents: Buf[Expr] = buf()
 
@@ -124,5 +126,6 @@ impl Store
 
                 made.push(self.power(group[0].base, self.sum(exponents.view())?)?)
 
+        out.extend(if made.len() == 0 then group else kept.view())
         Ok(made)
 end Store

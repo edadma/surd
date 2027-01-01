@@ -104,7 +104,8 @@ What is 0 wherever it is defined still says where that is, by the parts of it th
    is `4*2^(x + 1/2)`.
 4. `(b^m)^n` is `b^(m*n)` when `b` is known positive, or when `n` is a literal integer, `m` is a known integer,
    and one of these holds: `n` is positive; `m` is known nonnegative; `b` is known nonzero. Otherwise it stays:
-   `(x^(-1))^(-1)` is undefined at 0 and `x` is not, and `(x^(-1))^0` is not `1`.
+   `(x^(-1))^(-1)` is undefined at 0 and `x` is not, and `(x^(-1))^0` is not `1`. This goes before rule 3: with
+   `b` positive, `(b^x)^(y + 3/2)` is `b^(1/2*x*(2*y + 3))`, with nothing split off.
 5. A product to a literal integer power is distributed: `(2*x*y)^3` is `8*x^3*y^3`. A sum is not.
 6. A power of a number that would take more than about 2^26 bits is refused, never a crash: *result too large*.
    An exponent of anything but a number may be of any size.
@@ -156,6 +157,10 @@ printed exactly as it is, whatever is in it; keeping names to what can be read b
 `subst(e, x, v)` replaces a symbol everywhere and builds the result again by all the rules above, so it may
 simplify, and may be refused with *division by zero*. An `x` inside `v` is not replaced again. If `x` is not a
 symbol it is refused: *only a symbol can be substituted for*.
+
+For a `v` known to be in the set of `x`, the result has the value of what was first written with `v` in place of
+`x`. It may have another structure, since the rules ask what is known at the time: `(b^2)^(1/2)` is `b` for a
+positive `b`, so `2*b` for `b` gives `2*b`, while `((2*b)^2)^(1/2)` is `(4*b^2)^(1/2)`.
 
 ## Any order, any grouping
 

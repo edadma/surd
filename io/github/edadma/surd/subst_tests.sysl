@@ -6,7 +6,7 @@ import sysl.buf.{Buf, buf}
 // Substitution.
 
 // A tree with another in place of a name.
-private swapped(t: &Tree, name: string, v: &Tree) -> &Tree = *t match
+swapped(t: &Tree, name: string, v: &Tree) -> &Tree = *t match
     Whole(_) -> t
     Name(s) -> if s == name then v else t
     Plus(a, b) -> Plus(swapped(a, name, v), swapped(b, name, v))
