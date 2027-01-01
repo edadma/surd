@@ -109,8 +109,8 @@ private[surd] struct Graph
     open: Buf[int]
     holes: usize
 
-    // Whether no part of the pattern has the hole.
-    lost(self, hole: usize) -> bool = self.above[hole].is_empty() && !same(self.nodes[self.nodes.len() - 1], self.nodes[hole])
+    // Whether the pattern `e`, which this is the graph of, is not the hole and has no part that is.
+    lost(self, hole: usize, e: Expr) -> bool = self.above[hole].is_empty() && !same(e, self.nodes[hole])
 
 private add_node(g: *Graph, e: Expr)
     g.nodes.push(e)
@@ -120,7 +120,7 @@ private add_node(g: *Graph, e: Expr)
 // Whether an expression is something other than a small integer, and so has a node.
 private has_node(e: Expr) -> bool = address(e) != 0
 
-// The graph of `e`. The root is its last node.
+// The graph of `e`.
 private[surd] graph_of(e: Expr, holes: Buf[HoleInfo], symbols: Buf[Expr]) -> Graph
     var g = Graph(map(), buf(), buf(), buf(), holes.len())
     var functions: Map[string, int] = map()
@@ -163,8 +163,6 @@ private[surd] graph_of(e: Expr, holes: Buf[HoleInfo], symbols: Buf[Expr]) -> Gra
                     Some(f) -> note_part(&g, f, n)
                     None -> ()
             _ -> ()
-
-    if !has_node(e) then add_node(&g, e)
 
     g
 end graph_of

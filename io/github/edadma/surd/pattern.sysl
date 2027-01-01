@@ -127,7 +127,7 @@ impl PatternWriter
         val graph = graph_of(e, used.holes, symbols)
 
         for i in 0..<used.holes.len()
-            if graph.lost(i) then return Err(LosesHole(used.holes[i].name))
+            if graph.lost(i, e) then return Err(LosesHole(used.holes[i].name))
 
         val script = Script(s, self.parts, values)
         val whole = plan_match(script, graph, e, root.at, used.holes, used.tests.len(), false)?
