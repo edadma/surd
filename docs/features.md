@@ -331,6 +331,7 @@ its rows:
 | C: patterns and answers built by each rule | `match_pairs_building_tests.sysl` | the same, and what loses a hole |
 | D: parts of sums and products | `match_pairs_parts_tests.sysl` | the same |
 | E, T: replacing, resuming, three rules at once | `match_pairs_triples_tests.sysl` | the same, and names like holes |
+| F: which shaped part goes first | `match_pairs_order_tests.sysl` | the same: `none_whole`, `none_part`, and the order that does not match |
 | generated, beside a filling | `match_pairs_generated_tests.sysl` | no answer twice, and none but those that build back |
 | Q: equal factors | `pairs_equal_more_tests.sysl` | the same: those that stay apart, and `differ` |
 

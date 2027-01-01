@@ -12,8 +12,8 @@ Symbols: `x y z w` are `Real`, `p q` `Positive`, `m` `Negative`, `t` `NonZero`, 
 
 The tests are named `match pairs` and the rows they have, and many add the nearest case that must not match. Rows A are
 in `match_pairs_holes_tests.sysl`, B in `match_pairs_conditions_tests.sysl`, C in `match_pairs_building_tests.sysl`, D
-in `match_pairs_parts_tests.sysl`, E and T in `match_pairs_triples_tests.sysl`, and Q in `pairs_equal_more_tests.sysl`,
-named `equal factors`. `match_pairs_support.sysl` has what E1 to E3 ask of every row, and
+in `match_pairs_parts_tests.sysl`, E and T in `match_pairs_triples_tests.sysl`, F in `match_pairs_order_tests.sysl`, and
+Q in `pairs_equal_more_tests.sysl`, named `equal factors`. `match_pairs_support.sysl` has what E1 to E3 ask of every row, and
 `match_pairs_generated_tests.sysl` the generated cases.
 
 ## The features
@@ -44,6 +44,7 @@ named `equal factors`. `match_pairs_support.sysl` has what E1 to E3 ask of every
 | 22 | filling a pattern, and replacing |
 | 23 | going on after a refusal or a collection, and matches side by side |
 | 24 | names beginning with `?` |
+| 25 | which shaped part goes first |
 
 ## A. Holes, sets, calls and repeats
 
@@ -246,6 +247,51 @@ and compared in every row.
 | E5 | 22-20 22-23 | an answer is filled while its match is still going on, and after a refusal |
 | E6 | 24-3 24-4 24-5 | a symbol `?a` or a call of `?f` inside an expression in a pattern is refused: *only a hole may be called ?a* |
 
+## F. Which shaped part goes first
+
+Feature 25, "Which shaped part goes first", against every other. The rows are in `match_pairs_order_tests.sysl`, and every
+row but F20, F22 and F23 is asked as E1 to E3 say. Where several orders of a pattern are named, each gives the same.
+
+| Row | Pairs | | Pattern | Against | Answers |
+|---|---|---|---|---|---|
+| F1 | 25-1 25-13 | W | `?a * w(?a + ?b)`, both orders | `y*w(x + y + z)`; `(x + y)*w(x + y + z)` | `a = y, b = x + z`; none |
+| | | W | the same with `g(?a)` | `(x + y)*w(x + y + z)*g(x + y)` | `a = x + y, b = z` |
+| | | W | `?u + f(-?a) + g(?a)` | `f(x) + g(-x) + y + 2*z` | `u = y + 2*z, a = -x` |
+| F2 | 25-2 | W | `(?n: Integer) + h(3*x*?n) + ?r` | `i + j + h(3*j*x)` | `n = j, r = i` |
+| | | W | `g(-?a) + f(?a)`, `Positive` at either `?a`, both orders | `g(m) + f(-m)`; `g(x) + f(-x)` | `a = -m`; none |
+| | | W | `h(-z*?a) + f(?a: Integer) + ?r`, both orders | `f(p) + f(i) + h(-i*z) + y` | `a = i, r = y + f(p)` |
+| F3 | 25-3 25-10 | P | `x + 3*y*?b + g(?b)`, three orders | `2*x + 3*y*z + 2*g(1/2*z) + w` | `b = 1/2*z, rest w, times 2` |
+| | | W | `g(-?b)*?b*f(?a)*?a*?r`, both orders | `12*x*f(2)*g(-3)`; `10*x*f(2)*g(-3)` | `b = 3, a = 2, r = 2*x`; none |
+| F4 | 25-4 25-6 | W | `f(-?a, ?a)`; `f(?a, -?a)` | `f(x, -x)`; `f(-x, x)` | none: arguments go from left to right; `a = -x` |
+| F5 | 25-5 | W | `?f(-?a) + g(?f(x)) + h(?a)`, both orders | `k(y) + g(k(x)) + h(-y)` | `f = k, a = -y` |
+| | | W | `g(-?b) + ?f(?a)` | `g(-x) + g(-y)` | `b = y, f = g, a = -x` \| `b = x, f = g, a = -y` |
+| F6 | 25-6 25-14 | W | `f(?a) + g(-?a) + h(-z*?a)`, six orders | `f(-x) + g(x) + h(x*z)`; with 1/2; with 0 | `a = -x`; `1/2`; `0` |
+| F7 | 25-7 | W | `(f(-?a) when A) + (g(?b) when B) + ?r` | `f(-x) + f(-y) + g(p) + g(z)` | `a = x, b = p` \| `a = y, b = p`: `g` goes first |
+| | | W | `2*?a*?b + ?a^2 + ?b^2 when a is Positive`, two orders | `x^2 + 6*p*x + 9*p^2` | `a = 3*p, b = x` |
+| F8 | 25-8 25-9 25-21 | W | `3*x*?a + f(?a)`, both orders; `3*x*?a + ?r` | `3*x + f(1)` | `a = 1`; none |
+| | | W | `?a^2 + g(?a)`, both orders; `?a^2 + ?r` | `4 + g(-2)` | `a = -2`; none |
+| | | W | `f(?a) + g(?b) + w(?a + ?b)`; with `w` before `g` | `w(2*x) + f(x) + g(x)` | `a = x, b = x`; none: with `a` filled `w` is exact too |
+| F11 | 25-11 25-25 | W | `k(f(?a) + g(-?a)) + h(-?a)`, both orders | `k(f(-x) + g(x)) + h(x)`; with `-x` for `x` | none: `k` is loose; `a = x` |
+| | | W | `k(f(?a), g(-?a)) + h(-?a)`; the other order | `k(f(-x), g(x)) + h(x)` | `a = -x`; none |
+| F12 | 25-12 | P | `w(?b*?c) / ?b`, both orders | `w(x*y*z)*y^(-1)*z^(-1)` | `b = y, c = x*z, rest z^(-1)` \| `b = z, c = x*y, rest y^(-1)` |
+| | | W | the same with `g(-?b)` | the same with `g(-y*z)` | `b = y*z, c = x` |
+| | | W | `1/?a + f(?a) + ?r`, both orders | `x^(-1) + y^(-1) + f(y)` | `a = y, r = x^(-1)` |
+| F14 | 25-14 25-17 25-18 | P | `g(-?a) + x*?a`, both orders | `3*x*y + 3*g(-y) + z` | `a = y, rest z, times 3` |
+| | | P | `2*?a*?b + ?a^2 + ?b^2`; with `?b^2` before `?a^2` | `3*x^2 + 18*x*y + 27*y^2 + z` | `a = x, b = 3*y, rest z, times 3`; `a = 3*y, b = x`, the same |
+| | | P | the same | `x^2 + 6*x*y + 9*y^2 + 4*z^2` | `a = x, b = 3*y, rest 4*z^2` \| `a = 3*y, b = x, rest 4*z^2` |
+| F15 | 25-15 | W | `x^(2*?n) * (y + ?n)`, both orders | `x^(-2*z)*(y - z)`; `x^z*(y + 1/2*z)` | `n = -z`; none: that is `1/2*x^z*(2*y + z)` |
+| | | W | `(?a + ?b^2)^?n * g(-?n)`, both orders | `(x^2 + y)^3*g(-3)` | `a = y, b = x, n = 3` |
+| F16 | 25-16 | W | `?a^2 * w(-z*?a)`, both orders; `?b^?n * g(-?n)` | `x^4*w(-x^2*z)`; `x^4*g(-4)` | `a = x^2`; `b = x, n = 4` |
+| F19 | 25-19 | W | `?a^2 * g(?a)`, both orders | `(y^z)^2*g(y^z)` | `a = y^z` |
+| | | W | `x^?a * x^(-?a)`, both orders | `x^y*x^(-y)` | `a = -y` \| `a = y` |
+| F20 | 25-20 | W | `2*?a*?b + ?a^2 + ?b^2`, three orders | `x^2 + 6*x*y + 9*y^2`, with 3 ways and with 2 | both answers; refused, and then the first |
+| F22 | 25-22 | P | the same, replaced by `(?a + ?b)^2` | `5*x^2 + 5*x*y + 5/4*y^2 + z - 7` | `5*(x + 1/2*y)^2 + z - 7` |
+| F23 | 25-20 25-23 | W | 2000 parts `f(2*?h0*?h1)`, `f(2*?h1*?h2)`, ..., and `g(-?h0)` | the same of symbols, the last first | refused, and then every value |
+| FT | 2 7 14 17 18 25 | P | `h(4*x*?a) + g(-?a) + f(?a: Negative) + ?b when b is Integer`, two orders | `2*h(-12*p*x) + 2*g(3*p) + 2*f(-3*p) + 4*i` | `a = -3*p, b = 2*i, times 2` |
+
+There is nothing to interact with **24**, a name refused before there is a pattern; nor with **9** beyond F8, since the kind
+of a part is asked when its turn has come.
+
 ## Three rules at once
 
 | Row | | Pattern | Against | Answers |
@@ -336,6 +382,8 @@ Each line lists the pairs of a feature with itself and those after it. `—` is 
 - **19**: 19 C15, 20 E1, 21 D9, 22 E3, 23 E1, 24 —
 - **20**: 20 E2, 21 E2, 22 E5, 23 E1, 24 — ; **21**: 21 D32, 22 E3, 23 E1, 24 — ; **22**: 22 E4, 23 E5, 24 — ;
   **23**: 23 E1, 24 — ; **24**: 24 E6
+- **25**, with each from the first: 1 F1, 2 F2, 3 F3, 4 F4, 5 F5, 6 F6, 7 F7, 8 F8, 9 F8, 10 F3, 11 F11, 12 F12, 13 F1,
+  14 F14, 15 F15, 16 F16, 17 F14, 18 F14, 19 F19, 20 F20, 21 F8, 22 F22, 23 F23, 24 —, 25 F11
 
 ## Equal factors against the other rules of expressions
 
