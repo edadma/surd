@@ -19,6 +19,9 @@ import sysl.raw.ptr_cast
 //     s.collect()          // `answer` is good, and nothing else built since is
 //     s.release_to(height)
 //
+// What has no place in a stack, because it may end at any time, is held instead: a pattern and a match each
+// `hold` a buffer of their own, and everything in it is kept until they let it go.
+//
 // Expressions belong to the store that built them, and are good only as long as it is.
 
 private var number_kind: gc.Kind = gc.Kind(&trace_nothing, drop = &gc.drop_as[NumObj])
@@ -36,6 +39,10 @@ struct Store
     private limit: usize
     private kept: Buf[Expr]
 
+    // The buffers that are held, an empty one at each place in `free`.
+    private held: Buf[Buf[Expr]]
+    private free: Buf[usize]
+
 impl Drop for Store
     drop(*self)
         gc.dispose(&self.heap)
@@ -52,7 +59,7 @@ new_store_within(limit: usize) -> &Store
 
     blocks.push(home)
 
-    val s: &Store = Store(gc.heap(null, 0, null), blocks, limit, buf())
+    val s: &Store = Store(gc.heap(null, 0, null), blocks, limit, buf(), buf(), buf())
 
     s.heap = gc.heap(&home.view_mut()[0], size, ptr_cast(&*s))
     gc.grow_with(&s.heap, &grow)
@@ -107,6 +114,9 @@ private roots(h: *gc.Heap)
 
     for e in s.kept do mark_expr(h, e)
 
+    for own in s.held
+        for e in own do mark_expr(h, e)
+
 // The object just made, or the refusal where the heap had no room for it.
 private made[T](p: *T) -> Result[*T, Error] = if p == null then Err(Error.OutOfMemory) else Ok(p)
 
@@ -123,7 +133,22 @@ impl Store
     release_to(*self, height: usize)
         self.kept.truncate(height)
 
-    // Frees every object that nothing kept is made of.
+    // Keeps whatever is in `own` at each collection, until `let_go` is given the answer. Nothing may be added to
+    // `own`, but what is in it may be replaced.
+    private[surd] hold(*self, own: Buf[Expr]) -> usize = self.free.pop() match
+        Some(at) ->
+            self.held[at] = own
+            at
+        None ->
+            self.held.push(own)
+            self.held.len() - 1
+
+    // Stops keeping what was held at this place.
+    private[surd] let_go(*self, at: usize)
+        self.held[at] = buf()
+        self.free.push(at)
+
+    // Frees every object that nothing kept or held is made of.
     collect(*self)
         gc.collect(&self.heap, &roots)
 

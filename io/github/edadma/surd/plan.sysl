@@ -1,0 +1,613 @@
+module io.github.edadma.surd
+
+import sh.sysl.dal
+import sh.sysl.dal.Number
+import sysl.buf.{Buf, buf}
+import sysl.container.{Map, map}
+
+// How to match a pattern: a list of steps, done one after another.
+//
+// **The steps of a pattern are always done in the same order**, whatever they are done on, so which holes are filled at
+// each of them is known beforehand. That settles here, once, which parts of a sum or product are fixed when their turn
+// comes, and which hole is the last.
+//
+// **Every expression is in a numbered register.** Register 0 holds what is matched, the next ones what each hole stands
+// for, and every other is set by the one step that says so, or from the start where it holds a part of the pattern
+// without holes. A part of the pattern that is matched leaves what it matched in a register, and that is what it
+// builds once its holes are filled; so a part that is used again is compared with that and not matched again.
+//
+// Nothing here or in `matching.sysl` calls itself, so a pattern and an expression may be of any depth.
+
+// A piece, or a whole expression, to be matched: `body`, or `body` with the number in the register `coef` in front where that
+// is not negative. Of a constant, the body is the number 1.
+private[surd] struct Source
+    coef: int
+    body: int
+
+// A number in front of a part of a pattern. `carried` is whether the multiple that the pieces of a sum all carry
+// multiplies it.
+private[surd] struct Front
+    k: Number
+    carried: bool
+
+private[surd] enum Step
+    // What is in the two registers is the same.
+    Alike(a: int, b: int)
+
+    // The hole stands for what is in the register, which is in the sets it must be in.
+    Bind(hole: int, from: int)
+
+    // A call of this function with this many arguments, which go to the registers from `first` on.
+    Opened(from: int, name: string, first: int, count: int)
+
+    // A call with one argument, of any function, or of the one the hole stands for already.
+    OpenedAny(from: int, hole: int, first: int)
+    OpenedSame(from: int, hole: int, first: int)
+
+    // The number in the register is exactly this one.
+    Exactly(coef: int, front: Front)
+
+    // `k * ?a` and `k * ?a^n`, for the whole of something.
+    Divided(from: Source, front: Front, out: int)
+    Root(from: Source, front: Front, n: Number, out: int)
+
+    // Something is a sum, or a product once the number in front is taken out. Its pieces go to the pile.
+    OpenSum(pile: int, from: int)
+    OpenProduct(pile: int, from: Source, front: Front)
+
+    // The multiple is that of the constant, or of the piece with this body, over this number.
+    ByConstant(pile: int, k: Number)
+    ByTerm(pile: int, k: Number, body: int)
+
+    // Pieces that must be there: a constant, those of `k` times a value, and those of a power of two values.
+    Constant(pile: int, front: Front)
+    Terms(pile: int, front: Front, value: int)
+    Factors(pile: int, base: int, exp: int)
+
+    // A choice of one piece. `settles` is whether the piece may say what the multiple is; `plain` is whether the
+    // exponent must be 1, as it must otherwise not be.
+    ATerm(pile: int, k: Number, settles: bool, coef: int, body: int)
+    AFactor(pile: int, plain: bool, base: int, exp: int)
+    ARoot(pile: int, n: Number, out: int)
+    AnUnder(pile: int, out: int)
+    ATermFor(pile: int, front: Front, out: int)
+    AFactorFor(pile: int, out: int)
+
+    // All the pieces there are of a kind.
+    AllUnder(pile: int, out: int)
+    OtherTerms(pile: int, front: Front, out: int)
+    OtherFactors(pile: int, out: int)
+
+    // No piece is left, or those that are go to the register.
+    NoneLeft(pile: int)
+    Leave(pile: int, out: int)
+
+    Ask(test: int)
+
+    // The pattern's expression in the register `like`, built of what is in `parts` in place of what it is made of, or
+    // a call of the function a hole stands for.
+    Build(out: int, like: int, parts: Buf[int])
+    BuildCall(out: int, hole: int, arg: int)
+
+private[surd] struct Plan
+    steps: Buf[Step]
+    start: Buf[Expr]
+    piles: usize
+
+    // The register of the filled pattern, in a plan for filling.
+    result: int
+
+// The expressions a pattern is made of, each object once, with the holes first, and what each is a part of. A node is
+// open until every hole in it is filled.
+private[surd] struct Graph
+    at: Map[usize, int]
+    nodes: Buf[Expr]
+    above: Buf[Buf[int]]
+    open: Buf[int]
+    holes: usize
+
+    // Whether no part of the pattern has the hole.
+    lost(self, hole: usize) -> bool = self.above[hole].is_empty() && !same(self.nodes[self.nodes.len() - 1], self.nodes[hole])
+
+private add_node(g: *Graph, e: Expr)
+    g.nodes.push(e)
+    g.above.push(buf())
+    g.open.push(0)
+
+// Whether an expression is something other than a small integer, and so has a node.
+private has_node(e: Expr) -> bool = address(e) != 0
+
+// The graph of `e`. The root is its last node.
+private[surd] graph_of(e: Expr, holes: Buf[HoleInfo], symbols: Buf[Expr]) -> Graph
+    var g = Graph(map(), buf(), buf(), buf(), holes.len())
+    var functions: Map[string, int] = map()
+    var work: Buf[Expr] = buf()
+
+    for i in 0..<holes.len()
+        add_node(&g, symbols[i])
+        g.open[i] = 1
+
+        if holes[i].is_function then functions.put("?" + holes[i].name, int(i)) else g.at.put(address(symbols[i]), int(i))
+
+    work.push(e)
+
+    // A node is made once all that it is made of has one.
+    while work.pop() is Some(x)
+        if !has_node(x) || g.at.get(address(x)).is_some() then continue
+
+        val before = work.len()
+
+        work.push(x)
+
+        for part in parts_of(x)
+            if has_node(part) && g.at.get(address(part)).is_none() then work.push(part)
+
+        if work.len() > before + 1 then continue
+
+        work.truncate(before)
+
+        val n = int(g.nodes.len())
+
+        g.at.put(address(x), n)
+        add_node(&g, x)
+
+        for part in parts_of(x)
+            if has_node(part) then note_part(&g, g.at.get(address(part)).unwrap(), n)
+
+        x match
+            Call(p) ->
+                functions.get(p.name) match
+                    Some(f) -> note_part(&g, f, n)
+                    None -> ()
+            _ -> ()
+
+    if !has_node(e) then add_node(&g, e)
+
+    g
+end graph_of
+
+private note_part(g: *Graph, part: int, whole: int)
+    if g.open[usize(part)] > 0
+        g.above[usize(part)].push(whole)
+        g.open[usize(whole)] = g.open[usize(whole)] + 1
+
+// A term or factor of a pattern, with its sources. What a term has in front is `front`.
+private struct Side
+    front: Front
+    base: Expr
+    exp: Expr
+    placed: Placed
+
+// The parts of an open sum or product, in the order written, and how far it has got.
+private struct Sharing
+    pile: int
+    of_sum: bool
+    sides: Buf[Side]
+    done: Buf[bool]
+    next: usize
+    stage: Stage
+
+    // Whether what is left over is left, and not refused.
+    leaves: bool
+
+    // Whether nothing has yet said what the multiple is.
+    settles: bool
+
+private enum Stage
+    Fixed
+    Shaped
+    Filled
+    Unders
+    Again
+    Holes
+
+private enum Job
+    Whole(e: Expr, from: Source, front: Front, sources: Buf[int])
+    Share(s: &Sharing)
+
+// What is being planned. `open` and `value` go with the graph's nodes: how many parts of each are open, and the
+// register that holds what it builds, or a negative number.
+private struct Planner
+    script: Script
+    graph: Graph
+    open: Buf[int]
+    value: Buf[int]
+    holes: Buf[HoleInfo]
+    steps: Buf[Step]
+    start: Buf[Expr]
+    piles: int
+    jobs: Buf[Job]
+
+private planner(script: Script, graph: Graph, holes: Buf[HoleInfo]) -> Planner
+    var open: Buf[int] = buf()
+    var value: Buf[int] = buf()
+    var start: Buf[Expr] = buf()
+
+    open.extend(graph.open.view())
+
+    for i in 0..<graph.nodes.len() do value.push(if i < graph.holes then int(i) + 1 else -1)
+    for _ in 0..(holes.len()) do start.push(Int(0))
+
+    Planner(script, graph, open, value, holes, buf(), start, 0, buf())
+
+// Whether matching a part of an expression with this pattern is anything but matching the whole: it is a sum or
+// a product, and not a number times a hole.
+private[surd] in_parts(e: Expr) -> bool = e match
+    Sum(_) -> true
+    Prod(p) -> !(p.factors.len() == 1 && is_literal(p.factors[0].exp, 1) && hole_symbol(p.factors[0].base))
+    _ -> false
+
+private hole_symbol(e: Expr) -> bool = e match
+    Sym(p) -> p.name.len > 0 && p.name[0] == u8('?')
+    _ -> false
+
+private plain_front() -> Front = Front(Number.Int(1), false)
+
+// The steps that match `e`, which the part `root` of the script says.
+private[surd] plan_match(script: Script, graph: Graph, e: Expr, root: int, holes: Buf[HoleInfo], tests: usize,
+                         in_part: bool) -> Result[Plan, Error]
+    var p = planner(script, graph, holes)
+    var sources: Buf[int] = buf()
+
+    sources.push(root)
+
+    if in_part
+        e match
+            Sum(q) -> p.share_sum(q, 0, sources, true)?
+            Prod(q) -> p.share_product(q, Source(-1, 0), Front(q.coef, false), sources, true)?
+            _ -> ()
+    else p.jobs.push(Whole(e, Source(-1, 0), plain_front(), sources))
+
+    while p.jobs.pop() is Some(job)
+        job match
+            Whole(x, from, front, from_parts) -> p.whole(x, from, front, from_parts)?
+            Share(s) -> p.share(s)?
+
+    for i in 0..<tests do p.steps.push(Ask(int(i)))
+
+    Ok(Plan(p.steps, p.start, usize(p.piles), 0))
+
+// The steps that build `e` once every hole has its value.
+private[surd] plan_filling(s: &Store, graph: Graph, e: Expr, holes: Buf[HoleInfo]) -> Result[Plan, Error]
+    var p = planner(Script(s, buf(), buf()), graph, holes)
+
+    for i in 0..<holes.len() do p.fill(int(i))
+
+    val result = p.filled(e)
+
+    Ok(Plan(p.steps, p.start, 0, result))
+
+impl Planner
+    // A register that no step has used.
+    private fresh(*self) -> int = self.holding(Int(0))
+
+    // A register with this in it from the start.
+    private holding(*self, e: Expr) -> int
+        self.start.push(e)
+        int(self.start.len()) - 1
+
+    private node(*self, e: Expr) -> usize = usize(self.graph.at.get(address(e)).unwrap())
+
+    // Whether every hole in `e` is filled, or it has none.
+    private is_filled(*self, e: Expr) -> bool = !has_node(e) || self.open[self.node(e)] == 0
+
+    // The hole `e` is, if it is one.
+    private hole_of(*self, e: Expr) -> Option[int]
+        if !hole_symbol(e) then return None
+
+        Some(int(self.node(e)))
+
+    // Notes that the hole is filled, and so perhaps what it is part of.
+    private fill(*self, hole: int)
+        var work: Buf[int] = buf()
+
+        if self.open[usize(hole)] == 0 then return
+
+        self.open[usize(hole)] = 0
+        work.push(hole)
+
+        while work.pop() is Some(n)
+            for up in self.graph.above[usize(n)]
+                self.open[usize(up)] = self.open[usize(up)] - 1
+
+                if self.open[usize(up)] == 0 then work.push(up)
+
+    // The register of what `e` builds, its holes all being filled. What no register has yet is built.
+    private filled(*self, e: Expr) -> int
+        if !has_node(e) then return self.holding(e)
+
+        var work: Buf[Expr] = buf()
+
+        work.push(e)
+
+        while work.pop() is Some(x)
+            val n = self.node(x)
+
+            if self.value[n] >= 0 then continue
+
+            // It has no holes.
+            if self.graph.open[n] == 0
+                self.value[n] = self.holding(x)
+                continue
+
+            val before = work.len()
+
+            work.push(x)
+
+            for part in parts_of(x)
+                if has_node(part) && self.value[self.node(part)] < 0 then work.push(part)
+
+            if work.len() > before + 1 then continue
+
+            work.truncate(before)
+
+            var parts: Buf[int] = buf()
+
+            for part in parts_of(x) do parts.push(if has_node(part) then self.value[self.node(part)] else self.holding(part))
+
+            val out = self.fresh()
+
+            self.function_hole(x) match
+                Some(h) -> self.steps.push(BuildCall(out, h, parts[0]))
+                None -> self.steps.push(Build(out, self.holding(x), parts))
+
+            self.value[n] = out
+
+        self.value[self.node(e)]
+    end filled
+
+    private function_hole(*self, e: Expr) -> Option[int] = e match
+        Call(p) ->
+            if p.name.len == 0 || p.name[0] != u8('?') then return None
+
+            hole_index(self.holes, p.name[1..]) match
+                Some(i) -> Some(int(i))
+                None -> None
+        _ -> None
+
+    private bind(*self, hole: int, from: int)
+        self.steps.push(Bind(hole, from))
+        self.fill(hole)
+
+    // Plans matching `e` with a source, `front` being in front of it where the source has a number in front.
+    private whole(*self, e: Expr, from: Source, front: Front, sources: Buf[int]) -> Result[unit, Error]
+        if from.coef < 0 && self.is_filled(e)
+            val value = self.filled(e)
+
+            self.steps.push(Alike(from.body, value))
+            return Ok(())
+
+        // What it matches is what it builds, unless a number in front may be shared out within it.
+        if from.coef < 0 then self.value[self.node(e)] = if hole_symbol(e) then self.value[self.node(e)] else from.body
+
+        e match
+            Sym(_) -> self.bind(int(self.node(e)), from.body)
+            Call(p) -> self.call(e, p, from, front, sources)
+            Sum(p) -> self.share_sum(p, from.body, sources, false)?
+            Prod(p) ->
+                val own = if from.coef < 0 then Front(p.coef, false) else front
+
+                (p.factors.len(), self.hole_of(p.factors[0].base), integer_of(p.factors[0].exp)) match
+                    (1, Some(h), Some(n)) ->
+                        val out = self.fresh()
+
+                        self.steps.push(if is_int(n, 1) then Divided(from, own, out) else Root(from, own, n, out))
+                        self.bind(h, out)
+                    _ -> self.share_product(p, from, own, sources, false)?
+            _ -> ()
+
+        Ok(())
+    end whole
+
+    private call(*self, e: Expr, p: *CallObj, from: Source, front: Front, sources: Buf[int])
+        if from.coef >= 0
+            self.steps.push(Exactly(from.coef, front))
+            self.value[self.node(e)] = from.body
+
+        val count = p.args.len()
+        var first = int(self.start.len())
+
+        for _ in 0..<count do self.fresh()
+
+        self.function_hole(e) match
+            Some(h) ->
+                if self.open[usize(h)] == 0 then self.steps.push(OpenedSame(from.body, h, first))
+                else
+                    self.steps.push(OpenedAny(from.body, h, first))
+                    self.fill(h)
+            None -> self.steps.push(Opened(from.body, p.name, first, int(count)))
+
+        val inside = self.script.arguments_written(e, count, sources)
+
+        for i in (0..<count).rev()
+            self.jobs.push(Whole(p.args[i], Source(-1, first + int(i)), plain_front(), inside[i]))
+    end call
+
+    // Opens a sum, and plans sharing out its pieces.
+    private share_sum(*self, p: *SumObj, from: int, sources: Buf[int], leaves: bool) -> Result[unit, Error]
+        val pile = self.piles
+        var sides: Buf[Side] = buf()
+        var settles = leaves
+
+        for placed in self.script.terms_written(p, sources)?
+            val t = p.terms[placed.part]
+
+            sides.push(Side(Front(t.coef, leaves), t.body, Int(1), placed))
+
+        self.piles += 1
+        self.steps.push(OpenSum(pile, from))
+
+        if !is_int(p.constant, 0)
+            if leaves
+                self.steps.push(ByConstant(pile, p.constant))
+                settles = false
+
+            self.steps.push(Constant(pile, Front(p.constant, leaves)))
+
+        self.jobs.push(Share(sharing(pile, true, sides, leaves, settles)))
+        Ok(())
+
+    // Opens a product, and plans sharing out its pieces.
+    private share_product(*self, p: *ProdObj, from: Source, front: Front, sources: Buf[int], leaves: bool) -> Result[unit, Error]
+        val pile = self.piles
+        var sides: Buf[Side] = buf()
+
+        for placed in self.script.factors_written(p, sources)?
+            val f = p.factors[placed.part]
+
+            sides.push(Side(plain_front(), f.base, f.exp, placed))
+
+        self.piles += 1
+        self.steps.push(OpenProduct(pile, from, front))
+        self.jobs.push(Share(sharing(pile, false, sides, leaves, false)))
+        Ok(())
+
+    // Plans the next part of an open sum or product that has to be matched inside, and comes back for the rest.
+    private share(*self, s: &Sharing) -> Result[unit, Error]
+        loop
+            s.stage match
+                Stage.Fixed ->
+                    self.take_filled(s)
+                    s.stage = Stage.Shaped
+                Stage.Shaped ->
+                    if self.shaped(s)? then return Ok(())
+
+                    s.stage = Stage.Filled
+                Stage.Filled ->
+                    self.take_filled(s)
+                    s.stage = Stage.Unders
+                Stage.Unders ->
+                    self.unders(s)
+                    s.stage = Stage.Again
+                Stage.Again ->
+                    self.take_filled(s)
+                    s.stage = Stage.Holes
+                Stage.Holes ->
+                    self.bare_holes(s)
+                    self.steps.push(if s.leaves then Leave(s.pile, self.fresh()) else NoneLeft(s.pile))
+                    return Ok(())
+    end share
+
+    // The parts all of whose holes are filled: each of their pieces must be there.
+    private take_filled(*self, s: &Sharing)
+        for i in 0..<s.sides.len()
+            if !s.done[i] && self.side_filled(s.sides[i]) then self.take_side(s, i)
+
+    private side_filled(*self, side: Side) -> bool = self.is_filled(side.base) && self.is_filled(side.exp)
+
+    private take_side(*self, s: &Sharing, i: usize)
+        val side = s.sides[i]
+        val base = self.filled(side.base)
+
+        if s.of_sum
+            if s.settles && !is_int(side.front.k, 0)
+                self.steps.push(ByTerm(s.pile, side.front.k, base))
+                s.settles = false
+
+            self.steps.push(Terms(s.pile, side.front, base))
+        else self.steps.push(Factors(s.pile, base, self.filled(side.exp)))
+
+        s.done[i] = true
+
+    // The next part that is neither filled nor a bare hole nor a reciprocal of one. Answers whether there was one that has to be
+    // matched inside, for which there are jobs now, and one to come back here.
+    private shaped(*self, s: &Sharing) -> Result[bool, Error]
+        while s.next < s.sides.len()
+            val i = s.next
+            val side = s.sides[i]
+
+            s.next = i + 1
+
+            if s.done[i] then continue
+
+            if self.side_filled(side)
+                self.take_side(s, i)
+                continue
+
+            val hole = self.hole_of(side.base)
+            val exp = integer_of(side.exp)
+
+            if hole.is_some() && is_literal(side.exp, 1) then continue
+            if hole.is_some() && is_literal(side.exp, -1) then continue
+
+            s.done[i] = true
+
+            if s.of_sum
+                val coef = self.fresh()
+                val body = self.fresh()
+
+                self.steps.push(ATerm(s.pile, side.front.k, s.settles, coef, body))
+                s.settles = false
+                self.jobs.push(Share(s))
+                self.jobs.push(Whole(side.base, Source(coef, body), side.front, side.placed.sources))
+                return Ok(true)
+
+            if hole.is_some() && exp.is_some()
+                val out = self.fresh()
+
+                self.steps.push(ARoot(s.pile, exp.unwrap(), out))
+                self.bind(hole.unwrap(), out)
+                continue
+
+            val base = self.fresh()
+            val up = self.fresh()
+
+            self.steps.push(AFactor(s.pile, is_literal(side.exp, 1), base, up))
+            self.jobs.push(Share(s))
+            self.jobs.push(Whole(side.exp, Source(-1, up), plain_front(), side.placed.exponents))
+            self.jobs.push(Whole(side.base, Source(-1, base), plain_front(), side.placed.sources))
+            return Ok(true)
+
+        Ok(false)
+    end shaped
+
+    // The reciprocals of holes: each but the last takes one piece of the denominator, and the last all of it.
+    private unders(*self, s: &Sharing)
+        val open = self.still_open(s, side -> !s.of_sum && is_literal(side.exp, -1))
+
+        for i in 0..<open.len()
+            val out = self.fresh()
+
+            self.steps.push(if i + 1 < open.len() then AnUnder(s.pile, out) else AllUnder(s.pile, out))
+            self.bind(self.hole_of(s.sides[open[i]].base).unwrap(), out)
+            s.done[open[i]] = true
+
+    // The holes that are parts themselves: those with a set, and then the others, the last of which takes all there is.
+    private bare_holes(*self, s: &Sharing)
+        val with_set = self.still_open(s, side -> !self.holes[usize(self.hole_of(side.base).unwrap())].sets.is_empty())
+
+        for i in with_set do self.take_hole(s, i, false)
+
+        val others = self.still_open(s, side -> true)
+
+        for i in 0..<others.len() do self.take_hole(s, others[i], i + 1 == others.len())
+
+    private take_hole(*self, s: &Sharing, i: usize, last: bool)
+        val side = s.sides[i]
+        val out = self.fresh()
+
+        val step = (s.of_sum, last) match
+            (true, true) -> OtherTerms(s.pile, side.front, out)
+            (true, false) -> ATermFor(s.pile, side.front, out)
+            (false, true) -> OtherFactors(s.pile, out)
+            (false, false) -> AFactorFor(s.pile, out)
+
+        self.steps.push(step)
+        self.bind(self.hole_of(side.base).unwrap(), out)
+        s.done[i] = true
+
+    private still_open(*self, s: &Sharing, wanted: &Fn(Side) -> bool) -> Buf[usize]
+        var out: Buf[usize] = buf()
+
+        for i in 0..<s.sides.len()
+            if !s.done[i] && wanted(s.sides[i]) then out.push(i)
+
+        out
+end Planner
+
+private sharing(pile: int, of_sum: bool, sides: Buf[Side], leaves: bool, settles: bool) -> &Sharing
+    var done: Buf[bool] = buf()
+
+    for _ in 0..<sides.len() do done.push(false)
+
+    Sharing(pile, of_sum, sides, done, 0, Stage.Fixed, leaves, settles)

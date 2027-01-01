@@ -1,0 +1,26 @@
+module io.github.edadma.surd
+@tests
+
+@test("matching: the spec's table of sums and products, every row")
+sharing_table()
+    val s = new_store()
+
+    answers(s, "?u + ?v", "x + y + z", ["u = x; v = y + z", "u = y; v = x + z", "u = z; v = x + y"])
+    answers(s, "?r + (?n: Integer)", "x + y + 3", ["r = x + y; n = 3"])
+    answers(s, "?u * ?v", "2*x*y", ["u = 2; v = x*y", "u = x; v = 2*y", "u = y; v = 2*x"])
+    answers(s, "x + ?r", "x + y", ["r = y"])
+    no_match(s, "x + ?r", "y + z")
+
+@test("matching: the spec's table of numbers in front of a hole, every row")
+numbers_table()
+    val s = new_store()
+
+    answers(s, "2 * ?a", "6*x", ["a = 3*x"])
+    no_match(s, "2 * ?a", "x")
+    no_match(s, "2 * ?a", "3*x")
+    answers(s, "-?a", "-1/2*x", ["a = 1/2*x"])
+    no_match(s, "-?a", "x")
+    answers(s, "-?a", "-x + y", ["a = x - y"])
+    no_match(s, "-?a", "x - y")
+    answers(s, "?a - ?b", "x - 2*y", ["a = x; b = 2*y"])
+    no_match(s, "?a - ?b", "x + y")

@@ -1,0 +1,54 @@
+module io.github.edadma.surd
+
+import sh.sysl.dal.Number
+import sysl.buf.{Buf, buf}
+
+// What a match answers.
+//
+// **An answer is good until the next collection**, like any expression held only in a local. A caller that
+// collects gives the store what it still needs to keep first. The match it came from goes on regardless.
+
+// What a hole stands for: an expression, or for the `?f` of `?f(p)` the name of a function.
+enum Found
+    Value(e: Expr)
+    Function(name: string)
+
+// A hole's name is without its `?`.
+struct Binding
+    name: string
+    found: Found
+
+// The pieces that the pattern did not account for.
+enum Rest
+    Nothing
+
+    // Of a sum, the sum of the pieces left.
+    Added(e: Expr)
+
+    // Of a product, their product.
+    Multiplied(e: Expr)
+
+// `holes` are in the order the pattern was written in. `multiple` is the number that the pieces of a sum all
+// carry, and is 1 but for a part of a sum.
+struct Answer
+    holes: Buf[Binding]
+    multiple: Number
+    rest: Rest
+
+    // What was found for the hole with this name.
+    found(self, name: string) -> Option[Found]
+        for b in self.holes
+            if b.name == name then return Some(b.found)
+
+        None
+
+    // The expression that the hole with this name stands for.
+    value(self, name: string) -> Option[Expr] = self.found(name)? match
+        Value(e) -> Some(e)
+        Function(_) -> None
+
+    // The name of the function that the hole with this name stands for.
+    function(self, name: string) -> Option[string] = self.found(name)? match
+        Value(_) -> None
+        Function(f) -> Some(f)
+end Answer

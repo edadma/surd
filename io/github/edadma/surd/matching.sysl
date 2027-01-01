@@ -1,0 +1,725 @@
+module io.github.edadma.surd
+
+import sh.sysl.dal
+import sh.sysl.dal.Number
+import sysl.buf.{Buf, buf}
+
+// Matching: doing the steps of a plan, and going back to the latest choice for another answer.
+//
+// **`next` answers one match at a time and works out nothing beyond it.** Between two calls a match is only data: which step
+// comes next, what is in the registers, which pieces are taken, and the choices that can still go on. So it may be
+// left for any time, or for good.
+//
+// **Every expression a match holds is in one of its registers, or is part of what is in one, or belongs to its
+// pattern.** The store holds the registers from the first moment to the last, so a collection at any time, between two
+// answers or within a test, frees nothing that the match will look at again. A pile's pieces are parts of what is
+// in the register it was opened from, which no step changes until the pile is opened again.
+
+// How many ways a match tries for one answer, if it is not told.
+const MOST_WAYS: usize = 1000000
+
+// The pieces of a sum or product. `number` is the constant or the coefficient, which is a piece where `has_number`.
+private struct Pile
+    of_sum: bool
+    number: Number
+    has_number: bool
+    terms: Buf[Term]
+    factors: Buf[Factor]
+    taken: Buf[bool]
+
+    // How many terms or factors are not taken.
+    left: usize
+
+// What to put back when a choice moves on.
+private enum Undo
+    Piece(pile: int, i: usize)
+    TheNumber(pile: int, was: Number, had: bool)
+
+// A step that can go on from its `next`th way, with as many things to put back as there were before it.
+private struct Choice
+    step: usize
+    next: usize
+    undo: usize
+
+// A match under way.
+struct Match
+    private pattern: &Pattern
+    private plan: Plan
+    private regs: Buf[Expr]
+    private place: usize
+    private piles: Buf[Pile]
+    private multiple: Number
+
+    // The step to do, and which way of it to begin with.
+    private step: usize
+    private way: usize
+    private choices: Buf[Choice]
+    private undo: Buf[Undo]
+
+    // Where what is left over is, if anything is.
+    private left: Option[int]
+    private answered: bool
+    private ended: bool
+    private tried: usize
+    private most: usize
+
+impl Drop for Match
+    drop(*self)
+        self.pattern.store.let_go(self.place)
+
+private empty_pile(of_sum: bool) -> Pile = Pile(of_sum, Number.Int(0), false, buf(), buf(), buf(), 0)
+
+private[surd] new_match(p: &Pattern, plan: Plan, e: Expr, most: usize) -> &Match
+    var regs: Buf[Expr] = buf()
+    var piles: Buf[Pile] = buf()
+
+    regs.extend(plan.start.view())
+    regs[0] = e
+
+    for _ in 0..<plan.piles do piles.push(empty_pile(true))
+
+    Match(p, plan, regs, p.store.hold(regs), piles, Number.Int(1), 0, 0, buf(), buf(), None, false, false, 0, most)
+
+impl Match
+    // The next answer, or nothing when there are no more. Once there is nothing there is never anything again.
+    //
+    // It is refused where memory runs out, and where more than the most ways were tried since the last answer. Either
+    // way nothing is lost: asked again, the match goes on from where it was.
+    next(*self) -> Result[Option[Answer], Error]
+        if self.ended then return Ok(None)
+
+        self.tried = 0
+
+        if self.answered
+            self.answered = false
+
+            if !self.back() then return Ok(None)
+
+        while self.step < self.plan.steps.len()
+            if self.perform(self.plan.steps[self.step])?
+                self.step += 1
+                self.way = 0
+            elif !self.back() then return Ok(None)
+
+        self.answered = true
+        Ok(Some(self.answer()))
+
+    // Goes back to the latest choice. Answers whether there was one; if not, the match is over.
+    private back(*self) -> bool = self.choices.pop() match
+        None ->
+            self.ended = true
+            false
+        Some(c) ->
+            while self.undo.len() > c.undo
+                self.undo.pop().unwrap() match
+                    Piece(pile, i) ->
+                        val p = &self.piles[usize(pile)]
+
+                        p.taken[i] = false
+                        p.left += 1
+                    TheNumber(pile, was, had) ->
+                        val p = &self.piles[usize(pile)]
+
+                        p.number = was
+                        p.has_number = had
+
+            self.step = c.step
+            self.way = c.next
+            true
+
+    private answer(*self) -> Answer
+        var holes: Buf[Binding] = buf()
+
+        for i in 0..<self.pattern.holes.len()
+            val h = self.pattern.holes[i]
+            val e = self.regs[i + 1]
+
+            holes.push(Binding(h.name, if h.is_function then Function(called(e)) else Value(e)))
+
+        val rest = self.left match
+            None -> Nothing
+            Some(at) -> if self.piles[0].of_sum then Added(self.regs[usize(at)]) else Multiplied(self.regs[usize(at)])
+
+        Answer(holes, self.multiple, rest)
+
+    private at(*self, r: int) -> Expr = self.regs[usize(r)]
+
+    // Puts something in a register. Answers whether there was anything.
+    private put(*self, r: int, e: Option[Expr]) -> bool = e match
+        Some(x) ->
+            self.regs[usize(r)] = x
+            true
+        None -> false
+
+    private number(*self, f: Front) -> Option[Number] =
+        if !f.carried || is_int(self.multiple, 1) then Some(f.k) else multiply_numbers(f.k, self.multiple).ok()
+
+    // Does a step. Answers whether it could be done; a step that could not, or that is refused, has changed nothing that
+    // matters.
+    private perform(*self, step: Step) -> Result[bool, Error]
+        val s = self.pattern.store
+
+        step match
+            Alike(a, b) -> Ok(same(self.at(a), self.at(b)))
+            Bind(hole, from) ->
+                val e = self.at(from)
+
+                for set in self.pattern.holes[usize(hole)].sets
+                    if !known_in(e, set) then return Ok(false)
+
+                Ok(self.put(hole + 1, Some(e)))
+            Opened(from, name, first, count) -> self.at(from) match
+                Call(p) -> Ok(p.name == name && p.args.len() == usize(count) && self.put_arguments(p, first))
+                _ -> Ok(false)
+            OpenedAny(from, hole, first) -> self.at(from) match
+                Call(p) -> Ok(p.args.len() == 1 && self.put(hole + 1, Some(self.at(from))) && self.put_arguments(p, first))
+                _ -> Ok(false)
+            OpenedSame(from, hole, first) -> self.at(from) match
+                Call(p) -> Ok(p.args.len() == 1 && p.name == called(self.at(hole + 1)) && self.put_arguments(p, first))
+                _ -> Ok(false)
+            Exactly(coef, front) -> self.number(front) match
+                Some(k) -> Ok(compare_numbers(number_of(self.at(coef)).unwrap(), k) == 0)
+                None -> Ok(false)
+            Divided(from, front, out) -> self.divided(from, front, out)
+            Root(from, front, n, out) -> self.root(from, front, n, out)
+            OpenSum(pile, from) -> self.at(from) match
+                Sum(p) ->
+                    self.piles[usize(pile)] = Pile(true, p.constant, !is_int(p.constant, 0), p.terms, buf(),
+                                                   none_taken(p.terms.len()), p.terms.len())
+                    Ok(true)
+                _ -> Ok(false)
+            OpenProduct(pile, from, front) -> Ok(self.open_product(pile, from, front))
+            ByConstant(pile, k) ->
+                val p = self.piles[usize(pile)]
+
+                if p.has_number then Ok(self.carry(quotient(p.number, k))) else Ok(false)
+            ByTerm(pile, k, body) ->
+                val p = self.piles[usize(pile)]
+
+                // What the fixed part says may be more than one piece, or have a number of its own; its first will do.
+                var own: Buf[Term] = buf()
+
+                s.gather_terms(Number.Int(0), self.at(body), &own)?
+
+                if own.is_empty() then return Ok(false)
+
+                term_in(p.terms, own[0].body) match
+                    Some(i) -> Ok(self.carry(quotient(p.terms[i].coef, k)))
+                    None -> Ok(false)
+            Constant(pile, front) -> self.number(front) match
+                Some(k) ->
+                    val p = self.piles[usize(pile)]
+
+                    if !p.has_number || compare_numbers(p.number, k) != 0 then return Ok(false)
+
+                    self.set_number(pile, Number.Int(0), false)
+                    Ok(true)
+                None -> Ok(false)
+            Terms(pile, front, value) -> self.take_terms(pile, front, self.at(value))
+            Factors(pile, base, exp) -> self.take_factors(pile, self.at(base), self.at(exp))
+            ATerm(pile, k, settles, coef, body) -> self.a_term(pile, k, settles, coef, body)
+            AFactor(pile, plain, base, exp) -> self.a_factor(pile, plain, base, exp)
+            ARoot(pile, n, out) -> self.a_root(pile, n, out)
+            AnUnder(pile, out) -> self.an_under(pile, out)
+            ATermFor(pile, front, out) -> self.a_term_for(pile, front, out)
+            AFactorFor(pile, out) -> self.a_factor_for(pile, out)
+            AllUnder(pile, out) -> self.all_under(pile, out)
+            OtherTerms(pile, front, out) -> self.other_terms(pile, front, out)
+            OtherFactors(pile, out) -> self.other_factors(pile, out)
+            NoneLeft(pile) -> Ok(!self.any_left(pile))
+            Leave(pile, out) ->
+                if !self.any_left(pile)
+                    self.left = None
+                    return Ok(true)
+
+                val e = if self.piles[usize(pile)].of_sum then self.sum_left(pile, Number.Int(1))? else Some(self.product_left(pile)?)
+
+                self.left = Some(out)
+                Ok(self.put(out, e))
+            Ask(test) -> Ok(self.pattern.tests[usize(test)](self.answer()))
+            Build(_, _, _) -> self.build(step)
+            BuildCall(_, _, _) -> self.build(step)
+    end perform
+
+    private build(*self, step: Step) -> Result[bool, Error] = make(self.pattern.store, self.regs, step) match
+        Ok(_) -> Ok(true)
+        Err(OutOfMemory) -> Err(OutOfMemory)
+        Err(_) -> Ok(false)
+
+    private put_arguments(*self, p: *CallObj, first: int) -> bool
+        for i in 0..<p.args.len() do self.regs[usize(first) + i] = p.args[i]
+
+        true
+
+    private carry(*self, m: Option[Number]) -> bool = m match
+        Some(k) ->
+            self.multiple = k
+            !is_int(k, 0)
+        None -> false
+
+    // The number in front of a source: of a constant, itself.
+    private coefficient(*self, from: Source) -> Number
+        if from.coef >= 0 then return number_of(self.at(from.coef)).unwrap()
+
+        val e = self.at(from.body)
+
+        number_of(e) match
+            Some(n) -> n
+            None -> coefficient_of(e)
+
+    private divided(*self, from: Source, front: Front, out: int) -> Result[bool, Error]
+        val s = self.pattern.store
+        val k = self.number(front) match
+            Some(k) -> k
+            None -> return Ok(false)
+        val e = self.at(from.body)
+
+        e match
+            Sum(p) -> take_number_through(p.constant, p.terms.view(), k) match
+                Some((constant, terms)) -> Ok(self.put(out, if_built(s.sum_of(constant, terms))?))
+                None -> Ok(false)
+            _ -> take_number(self.coefficient(from), k) match
+                Some(c) -> Ok(self.put(out, if_built(s.with_coefficient(c, e))?))
+                None -> Ok(false)
+
+    // `k * ?a^n` for the whole of a product: a root of its coefficient and of every factor.
+    private root(*self, from: Source, front: Front, n: Number, out: int) -> Result[bool, Error]
+        val s = self.pattern.store
+
+        if !self.is_product(from) then return Ok(false)
+
+        val k = self.number(front) match
+            Some(k) -> k
+            None -> return Ok(false)
+        val left = take_number(self.coefficient(from), k) match
+            Some(c) -> c
+            None -> return Ok(false)
+        val number = exact_root(left, n) match
+            Some(c) -> c
+            None -> return Ok(false)
+        var parts: Buf[Expr] = buf()
+
+        parts.push(s.box_number(number)?)
+
+        for f in factors_of(self.at(from.body))
+            s.root_of(f, n)? match
+                Some(e) -> parts.push(e)
+                None -> return Ok(false)
+
+        Ok(self.put(out, if_built(s.product(parts.view()))?))
+    end root
+
+    // Whether a source is a product, a number in front of something being one.
+    private is_product(*self, from: Source) -> bool = self.at(from.body) match
+        Prod(_) -> true
+        Int(_) -> false
+        Num(_) -> false
+        Sum(_) -> false
+        _ -> from.coef >= 0 && !is_int(self.coefficient(from), 1)
+
+    private open_product(*self, pile: int, from: Source, front: Front) -> bool
+        if !self.is_product(from) then return false
+
+        val k = self.number(front) match
+            Some(k) -> k
+            None -> return false
+
+        take_number(self.coefficient(from), k) match
+            Some(c) ->
+                val factors = factors_of(self.at(from.body))
+
+                self.piles[usize(pile)] = Pile(false, c, !is_int(c, 1), buf(), factors, none_taken(factors.len()), factors.len())
+                true
+            None -> false
+
+    private any_left(*self, pile: int) -> bool = self.piles[usize(pile)].has_number || self.piles[usize(pile)].left > 0
+
+    private take(*self, pile: int, i: usize)
+        val p = &self.piles[usize(pile)]
+
+        p.taken[i] = true
+        p.left -= 1
+        self.undo.push(Piece(pile, i))
+
+    private set_number(*self, pile: int, n: Number, has: bool)
+        val p = &self.piles[usize(pile)]
+
+        self.undo.push(TheNumber(pile, p.number, p.has_number))
+        p.number = n
+        p.has_number = has
+
+    // Notes that the step can go on from this way.
+    private choose(*self, next: usize)
+        self.choices.push(Choice(self.step, next, self.undo.len()))
+
+    // Counts a way tried, which is refused past the most there may be. Asked again, the step begins with this way.
+    private try_way(*self, way: usize) -> Result[unit, Error]
+        self.way = way
+
+        if self.tried == self.most then return Err(TooManyWays)
+
+        self.tried += 1
+        Ok(())
+
+    // Every piece of `k` times a value, each exactly as it is.
+    private take_terms(*self, pile: int, front: Front, value: Expr) -> Result[bool, Error]
+        val p = self.piles[usize(pile)]
+        var terms: Buf[Term] = buf()
+        val constant = self.pattern.store.gather_terms(Number.Int(0), value, &terms)?
+        var places: Buf[usize] = buf()
+        val k = self.number(front) match
+            Some(k) -> k
+            None -> return Ok(false)
+        val fixed = multiply_numbers(constant, k) match
+            Ok(c) -> c
+            Err(_) -> return Ok(false)
+
+        for t in terms
+            val coef = multiply_numbers(t.coef, k) match
+                Ok(c) -> c
+                Err(_) -> return Ok(false)
+
+            term_in(p.terms, t.body) match
+                Some(i) ->
+                    if p.taken[i] || compare_numbers(p.terms[i].coef, coef) != 0 then return Ok(false)
+
+                    places.push(i)
+                None -> return Ok(false)
+
+        val has_constant = !is_int(fixed, 0)
+
+        if has_constant && (!p.has_number || compare_numbers(p.number, fixed) != 0) then return Ok(false)
+        if places.is_empty() && !has_constant then return Ok(false)
+
+        if has_constant then self.set_number(pile, Number.Int(0), false)
+
+        for i in places do self.take(pile, i)
+
+        Ok(true)
+    end take_terms
+
+    // Every piece of a power, each exactly as it is but for the number, which is taken out of the coefficient.
+    private take_factors(*self, pile: int, base: Expr, exp: Expr) -> Result[bool, Error]
+        val s = self.pattern.store
+        val p = self.piles[usize(pile)]
+        val value = if_built(s.power(base, exp))? match
+            Some(e) -> e
+            None -> return Ok(false)
+        var factors: Buf[Factor] = buf()
+        val k = s.gather_factors(Number.Int(1), value, &factors)?
+        var places: Buf[usize] = buf()
+
+        if factors.is_empty() && is_int(k, 1) then return Ok(false)
+
+        val number = take_number(p.number, k) match
+            Some(c) -> c
+            None -> return Ok(false)
+
+        for f in factors
+            var found = false
+
+            for i in factors_in(p.factors, f.base)
+                if !found && !p.taken[i] && order_factors(p.factors[i], f) == 0
+                    found = true
+                    places.push(i)
+
+            if !found then return Ok(false)
+
+        if !is_int(k, 1) then self.set_number(pile, number, !is_int(number, 1))
+
+        for i in places do self.take(pile, i)
+
+        Ok(true)
+    end take_factors
+
+    // A term, or the constant, last. Where it `settles` the multiple, all of them are tried with a multiple of 1, and then
+    // each with the multiple that leaves the number of the pattern.
+    private a_term(*self, pile: int, k: Number, settles: bool, coef: int, body: int) -> Result[bool, Error]
+        val p = self.piles[usize(pile)]
+        val count = p.terms.len() + 1
+        val ways = if settles then 2 * count else count
+
+        for way in self.way..<ways
+            val i = way % count
+
+            if if i == count - 1 then !p.has_number else p.taken[i] then continue
+
+            val number = if i == count - 1 then p.number else p.terms[i].coef
+            var multiple = self.multiple
+
+            if settles
+                multiple = Number.Int(1)
+
+                if way >= count
+                    if is_int(k, 0) then continue
+
+                    multiple = quotient(number, k).unwrap_or(Number.Int(0))
+
+                    if is_int(multiple, 0) || is_int(multiple, 1) then continue
+
+            self.try_way(way)?
+
+            val n = self.pattern.store.box_number(number)?
+
+            self.choose(way + 1)
+            self.multiple = multiple
+            self.regs[usize(coef)] = n
+
+            if i == count - 1
+                self.regs[usize(body)] = Int(1)
+                self.set_number(pile, Number.Int(0), false)
+            else
+                self.regs[usize(body)] = p.terms[i].body
+                self.take(pile, i)
+
+            return Ok(true)
+
+        Ok(false)
+    end a_term
+
+    // A factor whose exponent is 1, or is not.
+    private a_factor(*self, pile: int, plain: bool, base: int, exp: int) -> Result[bool, Error]
+        val p = self.piles[usize(pile)]
+
+        for i in self.way..<p.factors.len()
+            if p.taken[i] then continue
+
+            self.try_way(i)?
+
+            if is_literal(p.factors[i].exp, 1) != plain then continue
+
+            self.choose(i + 1)
+            self.regs[usize(base)] = p.factors[i].base
+            self.regs[usize(exp)] = p.factors[i].exp
+            self.take(pile, i)
+            return Ok(true)
+
+        Ok(false)
+
+    // A factor that is an `n`th power.
+    private a_root(*self, pile: int, n: Number, out: int) -> Result[bool, Error]
+        val p = self.piles[usize(pile)]
+
+        for i in self.way..<p.factors.len()
+            if p.taken[i] then continue
+
+            self.try_way(i)?
+
+            self.pattern.store.root_of(p.factors[i], n)? match
+                Some(e) ->
+                    self.choose(i + 1)
+                    self.regs[usize(out)] = e
+                    self.take(pile, i)
+                    return Ok(true)
+                None -> ()
+
+        Ok(false)
+
+    // One piece of the denominator: that of the coefficient, or a factor with a negative exponent.
+    private an_under(*self, pile: int, out: int) -> Result[bool, Error]
+        val s = self.pattern.store
+        val p = self.piles[usize(pile)]
+
+        for way in self.way..(p.factors.len())
+            if way > 0 && p.taken[way - 1] then continue
+
+            self.try_way(way)?
+
+            if way == 0
+                val below = denominator(p.number)
+
+                if is_int(below, 1) then continue
+
+                val above = quotient(p.number, quotient(Number.Int(1), below).unwrap()).unwrap()
+                val e = s.box_number(below)?
+
+                self.choose(1)
+                self.regs[usize(out)] = e
+                self.set_number(pile, above, !is_int(above, 1))
+                return Ok(true)
+
+            s.under(p.factors[way - 1])? match
+                Some(e) ->
+                    self.choose(way + 1)
+                    self.regs[usize(out)] = e
+                    self.take(pile, way - 1)
+                    return Ok(true)
+                None -> ()
+
+        Ok(false)
+    end an_under
+
+    private all_under(*self, pile: int, out: int) -> Result[bool, Error]
+        val s = self.pattern.store
+        val p = self.piles[usize(pile)]
+        val below = denominator(p.number)
+        var parts: Buf[Expr] = buf()
+        var places: Buf[usize] = buf()
+
+        for i in 0..<p.factors.len()
+            if p.taken[i] then continue
+
+            s.under(p.factors[i])? match
+                Some(e) ->
+                    parts.push(e)
+                    places.push(i)
+                None -> ()
+
+        if places.is_empty() && is_int(below, 1) then return Ok(false)
+
+        parts.push(s.box_number(below)?)
+
+        if !self.put(out, if_built(s.product(parts.view()))?) then return Ok(false)
+
+        if !is_int(below, 1)
+            val above = quotient(p.number, quotient(Number.Int(1), below).unwrap()).unwrap()
+
+            self.set_number(pile, above, !is_int(above, 1))
+
+        for i in places do self.take(pile, i)
+
+        Ok(true)
+    end all_under
+
+    // A term, or the constant, with a number taken out of it.
+    private a_term_for(*self, pile: int, front: Front, out: int) -> Result[bool, Error]
+        val s = self.pattern.store
+        val p = self.piles[usize(pile)]
+        val count = p.terms.len() + 1
+        val k = self.number(front) match
+            Some(k) -> k
+            None -> return Ok(false)
+
+        for i in self.way..<count
+            if if i == count - 1 then !p.has_number else p.taken[i] then continue
+
+            self.try_way(i)?
+
+            val of_constant = i == count - 1
+            val number = if of_constant then p.number else p.terms[i].coef
+
+            take_number(number, k) match
+                Some(c) ->
+                    val e = s.with_coefficient(c, if of_constant then Int(1) else p.terms[i].body)?
+
+                    self.choose(i + 1)
+                    self.regs[usize(out)] = e
+
+                    if of_constant then self.set_number(pile, Number.Int(0), false) else self.take(pile, i)
+
+                    return Ok(true)
+                None -> ()
+
+        Ok(false)
+    end a_term_for
+
+    // The coefficient, or a factor.
+    private a_factor_for(*self, pile: int, out: int) -> Result[bool, Error]
+        val s = self.pattern.store
+        val p = self.piles[usize(pile)]
+
+        for way in self.way..(p.factors.len())
+            if if way == 0 then !p.has_number else p.taken[way - 1] then continue
+
+            self.try_way(way)?
+
+            val e = if way == 0 then s.box_number(p.number)? else s.factor(p.factors[way - 1])?
+
+            self.choose(way + 1)
+            self.regs[usize(out)] = e
+
+            if way == 0 then self.set_number(pile, Number.Int(1), false) else self.take(pile, way - 1)
+
+            return Ok(true)
+
+        Ok(false)
+
+    private other_terms(*self, pile: int, front: Front, out: int) -> Result[bool, Error]
+        if !self.any_left(pile) then return Ok(false)
+
+        val k = self.number(front) match
+            Some(k) -> k
+            None -> return Ok(false)
+
+        if !self.put(out, self.sum_left(pile, k)?) then return Ok(false)
+
+        self.take_all(pile)
+        Ok(true)
+
+    private other_factors(*self, pile: int, out: int) -> Result[bool, Error]
+        if !self.any_left(pile) then return Ok(false)
+
+        self.put(out, Some(self.product_left(pile)?))
+        self.take_all(pile)
+        Ok(true)
+
+    private take_all(*self, pile: int)
+        val p = self.piles[usize(pile)]
+
+        if p.has_number then self.set_number(pile, if p.of_sum then Number.Int(0) else Number.Int(1), false)
+
+        for i in 0..<p.taken.len()
+            if !p.taken[i] then self.take(pile, i)
+
+    // What is left of a sum with `k` taken out.
+    private sum_left(*self, pile: int, k: Number) -> Result[Option[Expr], Error]
+        val p = self.piles[usize(pile)]
+        var terms: Buf[Term] = buf()
+
+        for i in 0..<p.terms.len()
+            if !p.taken[i] then terms.push(p.terms[i])
+
+        take_number_through(p.number, terms.view(), k) match
+            Some((constant, out)) -> if_built(self.pattern.store.sum_of(constant, out))
+            None -> Ok(None)
+
+    private product_left(*self, pile: int) -> Result[Expr, Error]
+        val p = self.piles[usize(pile)]
+        var factors: Buf[Factor] = buf()
+
+        for i in 0..<p.factors.len()
+            if !p.taken[i] then factors.push(p.factors[i])
+
+        self.pattern.store.finish_product(p.number, factors)
+end Match
+
+private none_taken(n: usize) -> Buf[bool]
+    var out: Buf[bool] = buf()
+
+    for _ in 0..<n do out.push(false)
+
+    out
+
+// The name of the function that a call is of.
+private called(e: Expr) -> string = e match
+    Call(p) -> p.name
+    _ -> panic("a function hole holds a call")
+
+private denominator(n: Number) -> Number = n match
+    Number.Rat(r) -> exact_number(Number.Big(r.denominator())).unwrap()
+    _ -> Number.Int(1)
+
+// Whether an expression is known to be in a set.
+known_in(e: Expr, set: NumberSet) -> bool = set match
+    NumberSet.Real -> known_defined(e)
+    NumberSet.NonZero -> known_nonzero(e)
+    NumberSet.Positive -> known_positive(e)
+    NumberSet.Negative -> known_negative(e)
+    NumberSet.NonNegative -> known_nonnegative(e)
+    NumberSet.Integer -> known_integer(e)
+    NumberSet.Natural -> known_integer(e) && known_nonnegative(e)
+    NumberSet.PositiveInteger -> known_integer(e) && known_positive(e)
+
+// Does a step that builds, in these registers.
+private[surd] make(s: &Store, regs: Buf[Expr], step: Step) -> Result[unit, Error]
+    step match
+        Build(out, like, parts) ->
+            var news: Buf[Expr] = buf()
+
+            for r in parts do news.push(regs[usize(r)])
+
+            regs[usize(out)] = s.remade(regs[usize(like)], news.view())?
+        BuildCall(out, hole, arg) -> regs[usize(out)] = s.call(called(regs[usize(hole + 1)]), [regs[usize(arg)]])?
+        _ -> ()
+
+    Ok(())

@@ -49,8 +49,11 @@ impl Store
             if !identical(part, now) then changed = true
             news.push(now)
 
-        if !changed then return Ok(e)
+        if !changed then Ok(e) else self.remade(e, news.view())
 
+    // `e` built again by every rule, of these in place of the expressions it is made of, in the order of
+    // `parts_of`.
+    private[surd] remade(*self, e: Expr, news: []const Expr) -> Result[Expr, Error]
         e match
             Sum(p) ->
                 var terms: Buf[Expr] = buf()
@@ -70,9 +73,9 @@ impl Store
                     factors.push(self.power(news[2 * i], news[2 * i + 1])?)
 
                 self.product(factors.view())
-            Call(p) -> self.call(p.name, news.view())
+            Call(p) -> self.call(p.name, news)
             _ -> Ok(e)
-    end rebuild
+    end remade
 end Store
 
 // What a part has become, where that is settled: a number is itself, `x` is `v`, any other symbol is
@@ -85,7 +88,7 @@ private replaced(e: Expr, x: Expr, v: Expr, done: *Map[usize, Expr]) -> Option[E
 
 // The expressions an expression is made of: the body of each term, the base and exponent of each
 // factor, or the arguments.
-private parts_of(e: Expr) -> Buf[Expr]
+private[surd] parts_of(e: Expr) -> Buf[Expr]
     var out: Buf[Expr] = buf()
 
     e match

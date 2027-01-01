@@ -56,7 +56,7 @@ impl Store
     end settle
 
     // The product of factors in order that do not combine. A number alone with a sum multiplies through.
-    private finish_product(*self, coef: Number, factors: Buf[Factor]) -> Result[Expr, Error]
+    private[surd] finish_product(*self, coef: Number, factors: Buf[Factor]) -> Result[Expr, Error]
         if factors.len() == 1 && is_literal(factors[0].exp, 1)
             factors[0].base match
                 Sum(p) -> return self.scale_sum(coef, p)
@@ -76,7 +76,7 @@ impl Store
 
     // Adds the factors of `e` to `factors`, and answers the coefficient times that of `e`. A sum gives its
     // content to the coefficient.
-    private gather_factors(*self, coef: Number, e: Expr, factors: *Buf[Factor]) -> Result[Number, Error] = e match
+    private[surd] gather_factors(*self, coef: Number, e: Expr, factors: *Buf[Factor]) -> Result[Number, Error] = e match
         Int(n) -> multiply_numbers(coef, Number.Int(n))
         Num(p) -> multiply_numbers(coef, p.n)
         Prod(p) ->

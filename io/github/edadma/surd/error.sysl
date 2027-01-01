@@ -2,13 +2,24 @@ module io.github.edadma.surd
 
 import sh.sysl.dal.NumberError
 
-// Why an expression was not built.
+// Why an expression or a pattern was not built, or a match not finished.
 enum Error
     DivisionByZero
     TooLarge
     NotExact
     NotASymbol
     OutOfMemory
+
+    // Of a pattern. Each names the hole, without its `?`.
+    LosesHole(name: string)
+    TwoKinds(name: string)
+    HoleGiven(name: string)
+
+    // Of filling a pattern.
+    NotFound(name: string)
+
+    // Of a match.
+    TooManyWays
 
     // The refusal as a person reads it.
     describe(self) -> string = self match
@@ -17,6 +28,11 @@ enum Error
         NotExact -> "not an exact number"
         NotASymbol -> "only a symbol can be substituted for"
         OutOfMemory -> "out of memory"
+        LosesHole(name) -> "the pattern does not depend on ?" + name
+        TwoKinds(name) -> "?" + name + " stands for a function and for a value"
+        HoleGiven(name) -> "only a hole may be called ?" + name
+        NotFound(name) -> "nothing was found for ?" + name
+        TooManyWays -> "too many ways to match"
 
 // Exact arithmetic on integers and fractions fails in two ways only, a zero divisor and a power too
 // large to hold; the tower's other refusals are about floats.
