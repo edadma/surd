@@ -72,25 +72,45 @@ private[surd] exact_root(c: Number, n: Number) -> Option[Number]
 
     if dal.sign(c) < 0 then multiply_numbers(Number.Int(-1), exact).ok() else Some(exact)
 
-// The whole number whose `n`th power `b` is, `b` being positive. Newton's method from above, which goes down to
-// the greatest whole number not past the root and stops there.
+// The whole number whose `n`th power `b` is, `b` being positive.
 private whole_root(b: BigInt, n: u64) -> Option[BigInt]
     if n == 1 || big.cmp(b, big.one()) == 0 then return Some(b)
 
-    val bits = big.bit_length(b)
-
     // 2 to the `n` is already past it.
-    if n >= u64(bits) then return None
+    if n >= u64(big.bit_length(b)) then return None
 
-    val k = usize(n)
-    var x = big.shl(big.one(), (bits + k - 1) / k)
+    val x = root_below(b, usize(n))
+
+    if big.cmp(big.pow(x, usize(n)), b) == 0 then Some(x) else None
+
+// The greatest whole number whose `k`th power is not past `b`, which is positive.
+//
+// A root with few bits beside those of `k` is found bit by bit. A longer one is found by Newton's method from above,
+// beginning with the root of the upper half. **That is near enough for each step to double the bits that are right**;
+// from further away a step takes off only a `k`th part, and there would be as many steps as `k`.
+private root_below(b: BigInt, k: usize) -> BigInt
+    val size = (big.bit_length(b) + k - 1) / k
+
+    if size <= 2 * big.bit_length(big.from_int(long(k))) + 4
+        var x = big.zero()
+
+        for i in (0..<size).rev()
+            val more = big.add(x, big.shl(big.one(), i))
+
+            if big.cmp(big.pow(more, k), b) <= 0 then x = more
+
+        return x
+
+    val lower = size / 2
+    var x = big.shl(big.add(root_below(big.shr(b, k * lower), k), big.one()), lower)
 
     loop
         val next = big.div(big.add(big.mul_long(x, long(k - 1)), big.div(b, big.pow(x, k - 1))), big.from_int(long(k)))
 
-        if big.cmp(next, x) >= 0 then return if big.cmp(big.pow(x, k), b) == 0 then Some(x) else None
+        if big.cmp(next, x) >= 0 then return x
 
         x = next
+end root_below
 
 // What was built, or nothing where it is no expression. Want of memory is still a refusal.
 private[surd] if_built(r: Result[Expr, Error]) -> Result[Option[Expr], Error] = r match

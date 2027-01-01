@@ -203,6 +203,37 @@ built_first()
     each_matches(s, "?a*?a*?a", [("8*x^3", "a = 2*x"), ("-8*x^3", "a = -2*x")])
     none_match(s, "?a*?a*?a", ["27", "x*y*z", "x", "9*x^3"])
 
+@test("match edge: a sum or a product of no parts and of one, and parts that are written and not used")
+no_parts_and_unused()
+    val s = new_store()
+
+    for (of_sum, value) in [(true, "0"), (false, "1")]
+        var w = new_pattern(s)
+        val none = w.finish(if of_sum then w.sum([]) else w.product([])).unwrap()
+
+        gives_answers_of(none, expr(s, value), "")
+        no_more(none.matches(expr(s, "x")), "a pattern of no parts")
+
+        var v = new_pattern(s)
+        val a = v.hole("a")
+        val one = v.finish(if of_sum then v.sum([a]) else v.product([a])).unwrap()
+
+        gives_answers_of(one, expr(s, "x + y"), "a = x + y")
+
+    // Each of the first four would be refused, and the last never known.
+    var w = new_pattern(s)
+    val b = w.hole("b")
+
+    w.subtract(b, b)
+    w.fixed(real_symbol(s, "?c"))
+    w.call_any("d", w.hole("d"))
+    w.power(w.integer(0), w.integer(-1))
+    w.when(b, a -> panic("asked"))
+
+    val p = w.finish(w.call("f", [w.hole("d")])).unwrap()
+
+    gives_answers_of(p, expr(s, "f(x)"), "d = x")
+
 @test("match edge: a part whose holes are filled stands for what it builds, a 0 or a number too")
 edge_filled_parts()
     val s = new_store()

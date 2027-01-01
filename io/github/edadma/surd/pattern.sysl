@@ -114,14 +114,14 @@ impl PatternWriter
     // The pattern a part is, or why there is none. Nothing that the part does not use counts.
     finish(*self, root: Part) -> Result[&Pattern, Error]
         val s = self.store
-        val used = look_over(self.parts, root.at)?
+        var used = look_over(self.parts, root.at)?
         var values: Buf[Expr] = buf()
         var symbols: Buf[Expr] = buf()
 
         for h in used.holes do symbols.push(s.symbol("?" + h.name, NumberSet.Real)?)
 
         for i in 0..<self.parts.len()
-            values.push(if used.parts.has(int(i)) then self.build(self.parts[i], values, used.holes, symbols)? else Int(0))
+            values.push(if used.parts.has(int(i)) then self.build(self.parts[i], values, &used, symbols)? else Int(0))
 
         val e = values[usize(root.at)]
         val graph = graph_of(e, used.holes, symbols)
@@ -140,10 +140,10 @@ impl PatternWriter
         Ok(Pattern(s, e, used.holes, used.tests, whole, part, filling, s.hold(root_held)))
     end finish
 
-    private build(*self, w: Written, values: Buf[Expr], holes: Buf[HoleInfo], symbols: Buf[Expr]) -> Result[Expr, Error] =
+    private build(*self, w: Written, values: Buf[Expr], used: *Used, symbols: Buf[Expr]) -> Result[Expr, Error] =
         w match
             Plain(e) -> Ok(e)
-            Hole(name, _) -> Ok(symbols[hole_index(holes, name).unwrap()])
+            Hole(name, _) -> Ok(symbols[used.index.get(name).unwrap()])
             Total(parts) -> self.store.sum(chosen(values, parts).view())
             Multiple(parts) -> self.store.product(chosen(values, parts).view())
             Raised(base, exp) -> self.store.power(values[usize(base)], values[usize(exp)])
@@ -166,21 +166,15 @@ private chosen(values: Buf[Expr], at: Buf[int]) -> Buf[Expr]
 
     out
 
-private[surd] hole_index(holes: Buf[HoleInfo], name: string) -> Option[usize]
-    for i in 0..<holes.len()
-        if holes[i].name == name then return Some(i)
-
-    None
-
-// The parts a pattern uses, and its holes and tests in the order they were written.
+// The parts a pattern uses, and its holes and tests in the order they were written. `index` says where each hole is.
 private struct Used
     parts: Set[int]
     holes: Buf[HoleInfo]
+    index: Map[string, usize]
     tests: Buf[&Fn(@keeps Answer) -> bool]
 
 private look_over(parts: Buf[Written], root: int) -> Result[Used, Error]
-    var used = Used(set(), buf(), buf())
-    var index: Map[string, usize] = map()
+    var used = Used(set(), buf(), map(), buf())
     var work: Buf[int] = buf()
 
     work.push(root)
@@ -202,13 +196,13 @@ private look_over(parts: Buf[Written], root: int) -> Result[Used, Error]
                     Some(name) -> return Err(HoleGiven(name))
                     None -> ()
             Hole(name, given) ->
-                val i = note_hole(&used, &index, name, false)?
+                val i = note_hole(&used, name, false)?
 
                 given match
                     Some(s) -> used.holes[i].sets.push(s)
                     None -> ()
             AnyApplied(name, _) ->
-                note_hole(&used, &index, name, true)?
+                note_hole(&used, name, true)?
             Applied(name, _) -> if name.len > 0 && name[0] == u8('?') then return Err(HoleGiven(name[1..]))
             Only(_, _) -> work.push(-1 - at)
             _ -> ()
@@ -220,12 +214,12 @@ private look_over(parts: Buf[Written], root: int) -> Result[Used, Error]
     Ok(used)
 end look_over
 
-private note_hole(used: *Used, index: *Map[string, usize], name: string, is_function: bool) -> Result[usize, Error] =
-    index.get(name) match
+private note_hole(used: *Used, name: string, is_function: bool) -> Result[usize, Error] =
+    used.index.get(name) match
         Some(i) -> if used.holes[i].is_function == is_function then Ok(i) else Err(TwoKinds(name))
         None ->
             used.holes.push(HoleInfo(name, is_function, buf()))
-            index.put(name, used.holes.len() - 1)
+            used.index.put(name, used.holes.len() - 1)
             Ok(used.holes.len() - 1)
 
 // The parts that a part is made of, in the order they were written.
@@ -284,19 +278,19 @@ impl Pattern
     // match of another pattern, and a hole that it found nothing of the right kind for is refused.
     fill(*self, a: Answer) -> Result[Expr, Error]
         var own: Buf[Expr] = buf()
+        var found: Map[string, Found] = map()
 
         own.extend(self.filling.start.view())
 
+        for b in a.holes do found.put(b.name, b.found)
+
         for i in 0..<self.holes.len()
             val h = self.holes[i]
-            val found = if h.is_function then a.function(h.name) match
-                            Some(f) -> Some(self.store.call(f, [])?)
-                            None -> None
-                        else a.value(h.name)
 
-            found match
-                Some(e) -> own[i + 1] = e
-                None -> return Err(NotFound(h.name))
+            own[i + 1] = (found.get(h.name), h.is_function) match
+                (Some(Function(f)), true) -> self.store.call(f, [])?
+                (Some(Value(e)), false) -> e
+                _ -> return Err(NotFound(h.name))
 
         for op in self.filling.steps do make(self.store, own, op)?
 

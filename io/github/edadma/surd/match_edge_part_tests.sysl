@@ -39,7 +39,7 @@ left_of_the_coefficient()
     each_part(s, "2*f(?a)", [("2*f(x)", "a = x"), ("6*f(x)*y", "a = x; by 3*y"), ("2^65*f(x)", "a = x; by 18446744073709551616")])
     part_answers(s, "2*f(?a)", "2*f(x)*f(y)", ["a = x; by f(y)", "a = y; by f(x)"])
     no_part(s, "2*f(?a)", ["3*f(x)", "-2*f(x)", "f(x)", "2*f(x)^2", "0*f(x)"])
-    each_part(s, "1/3*f(?a)", [("f(x)", "")][0..<0])
+    no_part(s, "1/3*f(?a)", ["1/2*f(x)", "-1/3*f(x)", "1/3*g(x)"])
     each_part(s, "1/3*f(?a)", [("2/3*f(x)", "a = x; by 2"), ("5/3*f(x)*y", "a = x; by 5*y")])
 
 @test("match edge: a power by itself takes one factor, and leaves the number")

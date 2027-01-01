@@ -1,6 +1,9 @@
 module io.github.edadma.surd
 @tests
 
+import sh.sysl.dal
+import sh.sysl.dal.Number
+
 // Powers, roots and denominators, each just inside and just outside its conditions.
 
 @test("match edge: ?b^?n against one factor with an exponent, and against what is not one")
@@ -47,6 +50,35 @@ huge_roots()
     each_matches(s, "?a^3", [("-8*x^3", "a = -2*x"), ("8*x^3", "a = 2*x"), ("-x^3", "a = -x"), ("-1/27*x^3*y^6", "a = -1/3*x*y^2"),
                              ("7^90*x^3", "a = 22539340290692258087863249*x"), ("-(7^90)*x^3", "a = -22539340290692258087863249*x")])
     none_match(s, "?a^3", ["-9*x^3", "(7^90 + 1)*x^3", "(7^90 - 1)*x^3", "-(7^90 + 1)*x^3", "8*x^2", "8*x^4", "-8", "4*x^3", "1/9*x^3"])
+
+@test("match edge: an exact root of every size, beside one above and one below, and its sign and reciprocal")
+roots_of_every_size()
+    val s = new_store()
+
+    for n in [2, 3, 5, 31, 32, 33, 64, 1000]
+        for bits in [1, 2, 3, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 23, 24, 25, 26, 27, 28, 31, 32, 33, 63, 64, 65, 129]
+            for by in [-1, 0, 1]
+                val root = s"(2^$bits + $by)"
+
+                // 1 is a root of itself, and its neighbours are not near.
+                if bits == 1 && by == -1 then continue
+
+                val r = number_of(expr(s, root)).unwrap()
+                val p = number_of(expr(s, s"$root^$n")).unwrap()
+                val what = s"$root^$n"
+
+                assert_eq(rooted(p, n), dal.to_string(r), what)
+                assert_eq(rooted(number_of(expr(s, s"$what + 1")).unwrap(), n), "none", what + " + 1")
+                assert_eq(rooted(number_of(expr(s, s"$what - 1")).unwrap(), n), "none", what + " - 1")
+
+                if bits < 20
+                    assert_eq(rooted(number_of(expr(s, s"-($what)")).unwrap(), n), if n % 2 == 0 then "none" else "-" + dal.to_string(r), "-" + what)
+                    assert_eq(rooted(p, -n), "1/" + dal.to_string(r), what + " to the -1")
+                    assert_eq(rooted(number_of(expr(s, s"1/($what)")).unwrap(), n), "1/" + dal.to_string(r), "1/" + what)
+
+private rooted(c: Number, n: int) -> string = exact_root(c, Number.Int(long(n))) match
+    Some(r) -> dal.to_string(r)
+    None -> "none"
 
 @test("match edge: a root of thousands, and one past 64 bits")
 large_roots()

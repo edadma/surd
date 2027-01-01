@@ -1,0 +1,308 @@
+module io.github.edadma.surd
+@tests
+
+import sysl.buf.{Buf, buf}
+
+// How a match runs at its limits: after its last answer, let go early, beside others, and refused at every point.
+
+@test("match edge: a match asked again after its last answer has no more, however often")
+after_the_last()
+    val s = new_store()
+
+    for (p, e, n) in [("?u + ?v", "x + y", 2), ("?u + ?v", "x", 0), ("?a", "x", 1), ("x", "x", 1), ("x", "y", 0), ("?a^2", "4", 0)]
+        val m = pattern(s, p).matches(expr(s, e))
+
+        for _ in 0..<n do assert(next_answer(m, p).is_some(), p)
+
+        no_more(m, p)
+        s.collect()
+        no_more(m, p)
+
+    val m = pattern(s, "f(?a)").matches_part(expr(s, "f(x)*y"))
+
+    no_more(m, "a part")
+
+@test("match edge: a match let go after its first answer leaves nothing behind")
+let_go_early()
+    val s = new_store()
+    val p = pattern(s, "?u + ?v + ?w")
+    val e = s.keep(expr(s, "3*x + y^2 - f(z)"))
+
+    s.collect()
+
+    val before = s.objects()
+
+    for _ in 0..<50 do take_one(p, e)
+
+    s.collect()
+    assert_eq(s.objects(), before)
+    gives_answers(s, p, p.matches(e), e, ["u = y^2; v = 3*x; w = -f(z)", "u = y^2; v = -f(z); w = 3*x", "u = 3*x; v = y^2; w = -f(z)",
+                                          "u = 3*x; v = -f(z); w = y^2", "u = -f(z); v = y^2; w = 3*x", "u = -f(z); v = 3*x; w = y^2"], "all six")
+
+private take_one(p: &Pattern, e: Expr) = next_is(p.matches(e), "u = y^2; v = 3*x; w = -f(z)")
+
+@test("match edge: two matches of one pattern and two of one expression, asked in turn")
+in_turn()
+    val s = new_store()
+    val p = pattern(s, "?u*?v")
+    val q = pattern(s, "?r*(?k: Integer)")
+    val e = expr(s, "6*i*x")
+    val one = p.matches(e)
+    val two = p.matches(expr(s, "5*y^3"))
+    val three = q.matches(e)
+    val four = p.matches(e)
+
+    next_is(one, "u = 6; v = i*x")
+    next_is(two, "u = 5; v = y^3")
+    next_is(three, "r = i*x; k = 6")
+    next_is(one, "u = i; v = 6*x")
+    s.collect()
+    next_is(four, "u = 6; v = i*x")
+    next_is(two, "u = y^3; v = 5")
+    no_more(two, "the second")
+    next_is(three, "r = 6*x; k = i")
+    next_is(one, "u = x; v = 6*i")
+    no_more(one, "the first")
+    no_more(three, "the third")
+    next_is(four, "u = i; v = 6*x")
+    next_is(four, "u = x; v = 6*i")
+    no_more(four, "the fourth")
+
+@test("match edge: one pattern on many expressions, of which every third matches")
+on_many()
+    val s = new_store()
+    val p = pattern(s, "f(?a) + 3*?a + ?r")
+
+    for i in 1..300
+        val number = if i % 3 == 0 then 3 * i else 3 * i + 1
+        val e = expr(s, s"f($i*x) + $number*x - $i*y")
+        val m = p.matches(e)
+
+        if i % 3 == 0 then next_is(m, s"a = ${if i == 1 then "" else s"$i*"}x; r = -$i*y")
+
+        no_more(m, s"$i")
+
+        if i % 7 == 0 then s.collect()
+
+@test("match edge: a match goes on when its pattern and its expression are let go")
+outlives_its_pattern()
+    val s = new_store()
+    val m = match_of(s, "f(?a + ?b, 3*?c)", "f(x + 5*y^2, 6*z + 3)")
+
+    s.collect()
+    expr(s, "f(y + 7*z^2, 9*x + 6) + sin(x + 5*y^2)")
+    next_is(m, "a = 5*y^2; b = x; c = 2*z + 1")
+    s.collect()
+    expr(s, "f(y + 7*z^2, 9*x + 6) + sin(x + 5*y^2)")
+    next_is(m, "a = x; b = 5*y^2; c = 2*z + 1")
+    no_more(m, "it")
+
+private match_of(s: &Store, p: string, e: string) -> &Match = pattern(s, p).matches(expr(s, e))
+
+// The first answer takes exactly this many ways: with one fewer it is refused, and asked again it is given.
+private takes_exactly(s: &Store, p: string, e: string, ways: usize, answer: string)
+    val made = pattern(s, p)
+    val x = expr(s, e)
+
+    next_is(made.matches_within(x, ways), answer)
+
+    if ways == 0 then return
+
+    val m = made.matches_within(x, ways - 1)
+
+    refused_next(m, "too many ways to match", p)
+
+    // With none allowed it never gets on, and never says that there is no answer.
+    if ways == 1 then for _ in 0..<3 do refused_next(m, "too many ways to match", p)
+    else next_is(m, answer)
+
+@test("match edge: the last way allowed, and the first refused")
+last_way()
+    val s = new_store()
+
+    takes_exactly(s, "f(?a) + g(?b)", "f(x) + g(y)", 2, "a = x; b = y")
+    takes_exactly(s, "g(?b) + f(?a)", "f(x) + g(y)", 3, "b = y; a = x")
+    takes_exactly(s, "f(?a) + f(?b) + f(?c)", "f(x) + f(y) + f(z)", 3, "a = x; b = y; c = z")
+    takes_exactly(s, "?u + ?v + ?w", "x + y + z", 2, "u = x; v = y; w = z")
+    takes_exactly(s, "(?k: Integer)*?r", "x*y*z*i", 1, "k = i; r = x*y*z")
+    takes_exactly(s, "(?k: Integer)*?r", "1/2*x*y*z*n", 2, "k = n; r = 1/2*x*y*z")
+
+    // What tries no piece takes no ways: a hole alone, arguments, fixed parts, a last hole.
+    takes_exactly(s, "?a", "x + y", 0, "a = x + y")
+    takes_exactly(s, "f(?a, 2*?b)", "f(x, 6*y)", 0, "a = x; b = 3*y")
+    takes_exactly(s, "x + 3 + ?r", "x + y + z + 3", 0, "r = y + z")
+
+@test("match edge: refused again and again, a match goes on and gives every answer once")
+refused_and_going_on()
+    val s = new_store()
+    val p = pattern(s, "?u + ?v + ?w")
+    val e = expr(s, "x + y + z")
+    var got: Buf[string] = buf()
+    var refusals = 0
+    val m = p.matches_within(e, 1)
+
+    loop
+        m.next() match
+            Ok(Some(a)) -> got.push(answer_text(a))
+            Ok(None) -> break
+            Err(why) ->
+                assert_eq(why.describe(), "too many ways to match")
+                refusals += 1
+
+    assert_eq(joined(got.len(), " | ", i -> got[i]),
+              "u = x; v = y; w = z | u = x; v = z; w = y | u = y; v = x; w = z | u = y; v = z; w = x | u = z; v = x; w = y | u = z; v = y; w = x")
+
+    // Each of the three for `u` needs a second way for the first `v`.
+    assert_eq(refusals, 3)
+    no_more(m, "refused and going on")
+
+    // Two are enough for each answer, though there are nine ways in all.
+    gives_answers(s, p, p.matches_within(e, 2), e, [got[0], got[1], got[2], got[3], got[4], got[5]], "two at a time")
+
+// Matches with a full store in which there is room for one object, for two, and so on until there is no refusal. So
+// it is refused at each point where it builds anything; then there is room again, and it goes on to the same answers.
+private refused_at_every_point(p: string, e: string, in_part: bool, expected: []const string)
+    val s = new_store_within(32768)
+    val made = pattern(s, p)
+    val x = s.keep(expr(s, e))
+    val before = shape(x)
+    val height = s.mark()
+    var room: usize = 0
+    var refused_runs = 0
+
+    loop
+        s.collect()
+
+        val m = if in_part then made.matches_part(x) else made.matches(x)
+
+        loop
+            s.symbol("full", NumberSet.Real) match
+                Ok(one) -> s.keep(one)
+                Err(_) -> break
+
+        assert(s.mark() - height > room, s"room for $room objects")
+        s.release_to(s.mark() - room)
+        s.collect()
+
+        var n: usize = 0
+        var refusals = 0
+
+        loop
+            m.next() match
+                Ok(Some(a)) ->
+                    assert(n < expected.len, "one answer too many to " + p)
+                    assert_eq(answer_text(a), expected[n], s"answer $n to $p with room for $room")
+                    n += 1
+                Ok(None) -> break
+                Err(why) ->
+                    assert_eq(why.describe(), "out of memory", p)
+                    refusals += 1
+                    assert(refusals < 2, s"$p refused with plenty of room")
+                    s.release_to(height)
+                    s.collect()
+
+        assert_eq(n, expected.len, s"how many answers to $p with room for $room")
+        no_more(m, p)
+        assert_eq(shape(x), before, p)
+        s.release_to(height)
+
+        if refusals == 0
+            assert(refused_runs > 2, s"$p was refused only $refused_runs times")
+            return
+
+        refused_runs += 1
+        room += 1
+
+@test("match edge: memory running out at every point of a match, which then goes on to the same answers")
+out_of_memory_everywhere()
+    refused_at_every_point("?u + ?v", "3*x + 5/6*y^2 + f(z) - 7", false,
+                           ["u = 5/6*y^2; v = 3*x + f(z) - 7", "u = 3*x; v = 5/6*y^2 + f(z) - 7", "u = f(z); v = 5/6*y^2 + 3*x - 7",
+                            "u = -7; v = 5/6*y^2 + 3*x + f(z)"])
+    refused_at_every_point("f(?a) + ?a + ?r", "f(x^2 + 3*y) + x^2 + 3*y + 5*z", false, ["a = x^2 + 3*y; r = 5*z"])
+    refused_at_every_point("?a/(?b*?c)", "5/3*x*y^(-1)*z^(-2)", false,
+                           ["a = 5*x; b = 3; c = y*z^2", "a = 5*x; b = y; c = 3*z^2", "a = 5*x; b = z^2; c = 3*y"])
+    refused_at_every_point("?a^2", "4/9*x^2*y^4*z^6", false, ["a = 2/3*x*y^2*z^3"])
+    refused_at_every_point("f(?a)^2 + g(?a)^2", "3/2*f(5*x)^2 + 3/2*g(5*x)^2 + y^3 + z", true, ["a = 5*x; times 3/2; plus y^3 + z"])
+    refused_at_every_point("?a^2", "5*x^2*y^4", true, ["a = x; by 5*y^4", "a = y^2; by 5*x^2"])
+
+// What filling a pattern with this answer gives, or the refusal.
+private filled(s: &Store, p: string, a: Answer) -> string = pattern(s, p).fill(a) match
+    Ok(e) -> text(e)
+    Err(why) -> "refused: " + why.describe()
+
+private replaced(s: &Store, p: string, a: Answer) -> string = pattern(s, p).replace(a) match
+    Ok(e) -> text(e)
+    Err(why) -> "refused: " + why.describe()
+
+@test("match edge: filling names the first hole not found, and a hole found as a function is not a value")
+fill_not_found()
+    val s = new_store()
+    val a = next_answer(pattern(s, "h(?a, ?f(?b))").matches(expr(s, "h(3, g(x))")), "it").unwrap()
+
+    for (p, got) in [("?a + ?b", "x + 3"), ("?c", "refused: nothing was found for ?c"), ("?d + ?c", "refused: nothing was found for ?d"),
+                     ("?a*?ab", "refused: nothing was found for ?ab"), ("?f + 1", "refused: nothing was found for ?f"),
+                     ("?a(x)", "refused: nothing was found for ?a"), ("?f(?f(?a))", "g(g(3))"), ("7", "7"), ("y*(y + 1)", "y*(y + 1)")]
+        assert_eq(filled(s, p, a), got, p)
+        assert_eq(replaced(s, p, a), got, p)
+
+@test("match edge: every hole is filled at once, so what looks like a hole is filled no further")
+fill_at_once()
+    val s = new_store()
+    val p = pattern(s, "h(?a, ?b)")
+    val a = real_symbol(s, "?a")
+    val b = real_symbol(s, "?b")
+    val e = call_of(s, "h", [plus(s, b, expr(s, "3")), times(s, a, b)])
+    val m = p.matches(e)
+    val got = next_answer(m, "holes inside").unwrap()
+
+    assert(same(got.value("a").unwrap(), plus(s, b, expr(s, "3"))))
+    assert(same(got.value("b").unwrap(), times(s, a, b)))
+    assert(same(unwrapped(p.fill(got), "it"), e))
+    assert(same(unwrapped(pattern(s, "h(?b, ?a)").fill(got), "swapped"), call_of(s, "h", [times(s, a, b), plus(s, b, expr(s, "3"))])))
+    assert_eq(filled(s, "?a - ?b", got), "-?a*?b + ?b + 3")
+    no_more(m, "holes inside")
+
+@test("match edge: a fill that is refused, beside its nearest that is not, and everything good afterwards")
+fill_refused()
+    val s = new_store()
+    val m = pattern(s, "h(?a, ?b) + ?r").matches(expr(s, "h(0, 2) + h(2, 2^70) + h(1, 3) + y"))
+    val first = next_answer(m, "the first").unwrap()
+
+    assert_eq(answer_text(first), "a = 0; b = 2; r = y + h(1, 3) + h(2, 1180591620717411303424)")
+
+    for (p, got) in [("?b/?a", "refused: division by zero"), ("?a/?b", "0"), ("(?a - ?b)^(-1)", "-1/2"), ("(?b - 2)^(-3)", "refused: division by zero"),
+                     ("?a^?b", "0"), ("?a^(-?b)", "refused: division by zero"), ("f(1/?a)", "refused: division by zero"), ("?b^?a", "1")]
+        assert_eq(filled(s, p, first), got, p)
+        assert_eq(replaced(s, p, first), got, p)
+
+    next_is(m, "a = 1; b = 3; r = y + h(0, 2) + h(2, 1180591620717411303424)")
+
+    val last = next_answer(m, "the last").unwrap()
+
+    for (p, got) in [("?a^?b", "refused: result too large"), ("?a*?b", "2361183241434822606848"), ("?a^(-?b)", "refused: result too large"),
+                     ("(1/2*?a)^?b", "1"), ("(1/?a)^(?b + 1)", "refused: result too large"), ("(?a - 3)^(?b + 1)", "-1")]
+        assert_eq(filled(s, p, last), got, p)
+
+    no_more(m, "the refusals")
+
+// What a rule from `p` to `q` makes of each match within an expression.
+private rewrites(s: &Store, p: string, q: string, e: string, expected: []const string)
+    val m = pattern(s, p).matches_part(expr(s, e))
+    var got: Buf[string] = buf()
+
+    while next_answer(m, p) is Some(a) do got.push(replaced(s, q, a))
+
+    assert_eq(joined(got.len(), " | ", i -> got[i]), joined(expected.len, " | ", i -> expected[i]), s"$p => $q in $e")
+
+@test("match edge: replacing with what is left over and the multiple, to 0, to 1, and refused")
+replace_at_the_edge()
+    val s = new_store()
+
+    rewrites(s, "x + y", "7*z", "-1/2*x - 1/2*y + 3*z", ["-1/2*z"])
+    rewrites(s, "f(?a)^2 + g(?a)^2", "1", "3*f(x)^2 + 3*g(x)^2 - 3", ["0"])
+    rewrites(s, "f(?a)^2 + g(?a)^2", "0", "3*f(x)^2 + 3*g(x)^2 + y", ["y"])
+    rewrites(s, "2*f(?a)*g(?a)", "h(2*?a)", "6*f(x)*g(x)*y", ["3*y*h(2*x)"])
+    rewrites(s, "f(?a)*g(?a)", "0", "6*f(x)*g(x)*y", ["0"])
+    rewrites(s, "f(?a)*g(?a)", "1/?a", "x*f(0)*g(0)*f(y)*g(y)", ["x*y^(-1)*f(0)*g(0)", "refused: division by zero"])
+    rewrites(s, "?a^2", "?a", "x^2*y^4", ["x*y^4", "x^2*y^2"])
+    rewrites(s, "f(?a) + g(?a)", "-1*?a", "f(x) + g(x) + x + 5", ["5"])

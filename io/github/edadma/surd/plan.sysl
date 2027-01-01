@@ -109,6 +109,9 @@ private[surd] struct Graph
     open: Buf[int]
     holes: usize
 
+    // The holes that stand for functions, by their names with the `?`.
+    functions: Map[string, int]
+
     // Whether the pattern `e`, which this is the graph of, is not the hole and has no part that is.
     lost(self, hole: usize, e: Expr) -> bool = self.above[hole].is_empty() && !same(e, self.nodes[hole])
 
@@ -122,15 +125,14 @@ private has_node(e: Expr) -> bool = address(e) != 0
 
 // The graph of `e`.
 private[surd] graph_of(e: Expr, holes: Buf[HoleInfo], symbols: Buf[Expr]) -> Graph
-    var g = Graph(map(), buf(), buf(), buf(), holes.len())
-    var functions: Map[string, int] = map()
+    var g = Graph(map(), buf(), buf(), buf(), holes.len(), map())
     var work: Buf[Expr] = buf()
 
     for i in 0..<holes.len()
         add_node(&g, symbols[i])
         g.open[i] = 1
 
-        if holes[i].is_function then functions.put("?" + holes[i].name, int(i)) else g.at.put(address(symbols[i]), int(i))
+        if holes[i].is_function then g.functions.put("?" + holes[i].name, int(i)) else g.at.put(address(symbols[i]), int(i))
 
     work.push(e)
 
@@ -159,7 +161,7 @@ private[surd] graph_of(e: Expr, holes: Buf[HoleInfo], symbols: Buf[Expr]) -> Gra
 
         x match
             Call(p) ->
-                functions.get(p.name) match
+                g.functions.get(p.name) match
                     Some(f) -> note_part(&g, f, n)
                     None -> ()
             _ -> ()
@@ -357,12 +359,7 @@ impl Planner
     end filled
 
     private function_hole(*self, e: Expr) -> Option[int] = e match
-        Call(p) ->
-            if p.name.len == 0 || p.name[0] != u8('?') then return None
-
-            hole_index(self.holes, p.name[1..]) match
-                Some(i) -> Some(int(i))
-                None -> None
+        Call(p) -> self.graph.functions.get(p.name)
         _ -> None
 
     private bind(*self, hole: int, from: int)

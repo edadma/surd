@@ -1,0 +1,77 @@
+module io.github.edadma.surd
+@tests
+
+// Equal factors whose base may be 0 or negative: each taken once, whatever the base, the grouping and the sign.
+
+@test("edge equal: a product, a sum, a negative number or a call to an unknown power, taken twice and three times")
+equal_bases_of_each_kind()
+    val s = new_store()
+
+    gives(s, "(x*y)^z*(x*y)^z", "((x*y)^z)^2", "[1; [1; [1; x^1, y^1]^z]^2]")
+    gives(s, "(x + 1)^z*(x + 1)^z*(x + 1)^z", "((x + 1)^z)^3", "[1; [1; {1; 1 x}^z]^3]")
+    gives(s, "(-2)^z*(-2)^z", "((-2)^z)^2", "[1; [1; -2^z]^2]")
+    gives(s, "sin(x)^y*3*sin(x)^y", "3*(sin(x)^y)^2", "[3; [1; sin(x)^y]^2]")
+    gives(s, "a^z*a^z", "(a^z)^2", "[1; [1; a^z]^2]")
+    gives(s, "(y^z)^(1/2)*(y^z)^(1/2)", "((y^z)^(1/2))^2", "[1; [1; [1; y^z]^1/2]^2]")
+
+    // Beside them, a base known positive, whose exponents add.
+    gives(s, "(b*c)^z*(b*c)^z", "(b*c)^(2*z)", "[1; [1; b^1, c^1]^[2; z^1]]")
+    gives(s, "(b + 1)^z*(b + 1)^z", "(b + 1)^(2*z)", "[1; {1; 1 b}^[2; z^1]]")
+
+@test("edge equal: factors that are nearly equal stay")
+nearly_equal()
+    val s = new_store()
+
+    gives(s, "y^z*y^x", "y^x*y^z", "[1; y^x, y^z]")
+    gives(s, "y^z*y^(2*z)", "y^(2*z)*y^z", "[1; y^[2; z^1], y^z]")
+    gives(s, "x^z*y^z", "x^z*y^z", "[1; x^z, y^z]")
+    gives(s, "x*x^(1/2)*x^(1/2)", "x*(x^(1/2))^2", "[1; x^1, [1; x^1/2]^2]")
+
+    // An exponent of the same name in another set.
+    val y = expr(s, "y")
+    val real = to_the(s, y, expr(s, "z"))
+    val other = to_the(s, y, set_symbol(s, "z", NumberSet.Positive))
+
+    is(product_of(s, [real, other, real]), "y^z*(y^z)^2", "[1; y^z:Positive, [1; y^z]^2]")
+
+@test("edge equal: in any grouping, and with a sign that may not be added to")
+equal_grouped()
+    val s = new_store()
+
+    gives(s, "y^z*(y^z*(y^z*y^z))", "(y^z)^4", "[1; [1; y^z]^4]")
+    gives(s, "(y^z*y^z)*(y^z*y^z)", "(y^z)^4", "[1; [1; y^z]^4]")
+    gives(s, "(y^z)^(-1)*(y^z)^3*(y^z)^(-2)", "(y^z)^3*(y^z)^(-3)", "[1; [1; y^z]^3, [1; y^z]^-3]")
+    gives(s, "y^z/(y^z*y^z)*y^z", "(y^z)^2*(y^z)^(-2)", "[1; [1; y^z]^2, [1; y^z]^-2]")
+
+@test("edge equal: a power of a power taken more than once")
+equal_then_raised()
+    val s = new_store()
+
+    gives(s, "(y^z*y^z)^3", "(y^z)^6", "[1; [1; y^z]^6]")
+    gives(s, "(y^z*y^z)^(-1)", "(y^z)^(-2)", "[1; [1; y^z]^-2]")
+    gives(s, "(y^z*y^z)^0", "(y^z)^0", "[1; [1; y^z]^0]")
+    gives(s, "(y^z*y^z)^(1/2)", "((y^z)^2)^(1/2)", "[1; [1; [1; y^z]^2]^1/2]")
+    gives(s, "(-3*y^z*y^z)^3", "-27*(y^z)^6", "[-27; [1; y^z]^6]")
+
+@test("edge equal: taken from each other, and times 0")
+equal_taken_away()
+    val s = new_store()
+
+    gives(s, "y^z*y^z - (y^z)^2", "0*y^z", "[0; y^z]")
+    gives(s, "3*(y^z)^2 - 5*y^z*y^z", "-2*(y^z)^2", "[-2; [1; y^z]^2]")
+    gives(s, "0*y^z*(y^z)^(-1)", "0*y^z*(y^z)^(-1)", "[0; y^z, [1; y^z]^-1]")
+    gives(s, "0*(y^z)^2*(y^z)^(-3)", "0*y^z*(y^z)^(-1)", "[0; y^z, [1; y^z]^-1]")
+    gives(s, "0*((x*y)^z)^5", "0*(x*y)^z", "[0; [1; x^1, y^1]^z]")
+
+@test("edge equal: a value put in for the base or the exponent is worked out by every rule")
+equal_then_known()
+    val s = new_store()
+    val e = expr(s, "y^z*y^z")
+
+    for (name, value, printed, structure) in [("z", "3", "y^6", "[1; y^6]"), ("z", "-1", "y^(-2)", "[1; y^-2]"), ("z", "0", "1", "1"),
+                                              ("z", "1/2", "(y^(1/2))^2", "[1; [1; y^1/2]^2]"), ("z", "i", "y^(2*i)", "[1; y^[2; i^1]]"),
+                                              ("y", "b", "b^(2*z)", "[1; b^[2; z^1]]"), ("y", "-2", "((-2)^z)^2", "[1; [1; -2^z]^2]"),
+                                              ("y", "2", "2^(2*z)", "[1; 2^[2; z^1]]"), ("y", "0", "(0^z)^2", "[1; [1; 0^z]^2]"), ("y", "1", "1", "1")]
+        is(unwrapped(s.subst(e, expr(s, name), expr(s, value)), value), printed, structure)
+
+    is(e, "(y^z)^2", "[1; [1; y^z]^2]")
